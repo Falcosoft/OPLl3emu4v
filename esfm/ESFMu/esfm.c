@@ -1837,7 +1837,7 @@ ESFM_slot3_noise3_mod_input_calc(esfm_slot *slot)
 }
 
 /* ------------------------------------------------------------------------- */
-static void
+static ESFM_FORCE_INLINE void
 ESFM_slot_generate(esfm_slot *slot)
 {
 	int16 phase;
