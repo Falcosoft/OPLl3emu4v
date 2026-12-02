@@ -25,6 +25,8 @@ ESFM4V_API void ESFM4V_CALL esfm_render(esfm_context ctx, int16_t *output, int f
 ESFM4V_API void ESFM4V_CALL esfm_reset(esfm_context ctx);
 ESFM4V_API void ESFM4V_CALL esfm_play_sysex(esfm_context ctx, const uint8_t *data, uint32_t size);
 ESFM4V_API int ESFM4V_CALL esfm_load_bank(esfm_context ctx, const uint8_t *data, uint32_t size);
+// Built-in bank indices: 0 = ESS Common, 1 = ESS NT4. Other indices fail.
+ESFM4V_API int ESFM4V_CALL esfm_set_bank(esfm_context ctx, int bank);
 ESFM4V_API int ESFM4V_CALL esfm_get_patch(esfm_context ctx, uint8_t channel);
 ESFM4V_API int ESFM4V_CALL esfm_get_active_voices(esfm_context ctx);
 ESFM4V_API void ESFM4V_CALL esfm_set_gain(esfm_context ctx, float gain);

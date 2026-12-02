@@ -15,8 +15,9 @@
   updating existing notes when controllers are reset.
 * **ESS banks** `bnk_common.bin` and `bnk_NT4.bin`: reference files available from
   the same esfm-web commit, originally extracted from ESS drivers. ESS retains
-  the rights to its bank data. These files are supplied separately for use/tests
-  and are not included in this repository, DLL or published build artifacts.
+  the rights to its bank data. The repository owner supplied these files in
+  `esfm_banks/` and authorized their inclusion in the DLL. CMake embeds their
+  exact bytes; the files also serve as the reference data for tests.
 
 The NATV port's upstream files carry All Rights Reserved notices and its
 repository supplies no standalone license grant. The ESFMu LGPL license

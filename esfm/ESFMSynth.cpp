@@ -1,4 +1,5 @@
 #include "ESFMSynth.h"
+#include "embedded_banks.h"
 #include <cstring>
 #include <cmath>
 
@@ -6,6 +7,7 @@ ESFMSynth::ESFMSynth() : sample_rate(49716), phase(0), gain(1), master_volume(16
 {
     memset(bank_data, 0, sizeof(bank_data));
     fmreset();
+    SetBank(0);
 }
 
 void ESFMSynth::ResetChip()
@@ -44,6 +46,13 @@ bool ESFMSynth::LoadBank(const uint8_t *data, uint32_t size)
     memset(voice_table, 0, sizeof(voice_table));
     gwTimer = 0;
     return true;
+}
+
+bool ESFMSynth::SetBank(int bank)
+{
+    if (bank == 0) return LoadBank(esfm_common_bank, sizeof(esfm_common_bank));
+    if (bank == 1) return LoadBank(esfm_nt4_bank, sizeof(esfm_nt4_bank));
+    return false;
 }
 
 void ESFMSynth::SetGain(float value)

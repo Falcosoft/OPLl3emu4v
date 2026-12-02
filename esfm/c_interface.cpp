@@ -4,7 +4,7 @@
 #include <cstring>
 
 extern "C" {
-uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010000; }
+uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010001; }
 esfm_context ESFM4V_CALL esfm_create_context() { return new(std::nothrow) ESFMSynth; }
 void ESFM4V_CALL esfm_free_context(esfm_context c) { delete static_cast<ESFMSynth *>(c); }
 void ESFM4V_CALL esfm_init(esfm_context c, int rate) { if (c) static_cast<ESFMSynth *>(c)->Init(rate); }
@@ -16,6 +16,7 @@ void ESFM4V_CALL esfm_render(esfm_context c, int16_t *output, int frames) {
 void ESFM4V_CALL esfm_reset(esfm_context c) { if (c) static_cast<ESFMSynth *>(c)->fmreset(); }
 void ESFM4V_CALL esfm_play_sysex(esfm_context c, const uint8_t *p, uint32_t n) { if (c) static_cast<ESFMSynth *>(c)->PlaySysex(p, n); }
 int ESFM4V_CALL esfm_load_bank(esfm_context c, const uint8_t *p, uint32_t n) { return c && static_cast<ESFMSynth *>(c)->LoadBank(p, n); }
+int ESFM4V_CALL esfm_set_bank(esfm_context c, int bank) { return c && static_cast<ESFMSynth *>(c)->SetBank(bank); }
 int ESFM4V_CALL esfm_get_patch(esfm_context c, uint8_t ch) { return c ? static_cast<ESFMSynth *>(c)->GetPatch(ch) : -1; }
 int ESFM4V_CALL esfm_get_active_voices(esfm_context c) { return c ? static_cast<ESFMSynth *>(c)->GetActiveVoiceCount() : 0; }
 void ESFM4V_CALL esfm_set_gain(esfm_context c, float gain) { if (c) static_cast<ESFMSynth *>(c)->SetGain(gain); }

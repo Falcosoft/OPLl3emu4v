@@ -7,11 +7,14 @@ reference and is not included in this build. Its documentation is in
 
 ## ESS banks
 
-Supply `bnk_common.bin` and `bnk_NT4.bin` separately. The original files are in
-https://github.com/djtuBIG-MaliceX/esfm-web/tree/master/banks .
-For local tests, place them in `esfm/banks/` or set `ESFM_TEST_BANK_DIR` when
-configuring CMake. Test workflows fetch the pinned reference banks solely to
-validate playback; artifacts contain no ESS bank files or embedded bank bytes.
+ESS Common and NT4 are embedded in esfm4v.dll from the files in `esfm_banks/`.
+CMake generates the byte arrays from those files; builds and tests require no
+bank downloads or additional runtime bank files. New contexts select Common.
+`esfm_set_bank(context, 0)` selects Common and index 1 selects NT4.
+
+The memory-bank API `esfm_load_bank` remains available for compatible custom
+banks. The VSTi uses it for the optional `Custom.bin` beside the plugin.
+Replacing the files in `esfm_banks/` and rebuilding changes the embedded banks.
 
 ## Building
 
@@ -42,8 +45,8 @@ ctest --test-dir build --output-on-failure
 ## Behavior
 
 * Sixteen MIDI channels, GM percussion on channel 10.
-* ESS Common and NT4 driver banks loaded through the memory-bank API.
-  Bank files/data are not embedded or redistributed in this repository or DLL.
+* ESS Common and NT4 driver banks embedded in the DLL, with an additional
+  memory-bank API for loading compatible custom instruments.
 * Original driver-style native register programming, velocity response,
   voice allocation, layered patches, sustain and pitch bend.
 * Independent bank, MIDI, chip, volume and resampling state per context.
@@ -60,7 +63,7 @@ ctest --test-dir build --output-on-failure
 * The driver's bend lookup tables support 0..24 semitones; Data Entry values
   above 24 are limited to that range instead of reading outside the tables.
 
-`esfm/esfm4v.h` defines the cdecl API (version 1.0). Functions accepting a
+`esfm/esfm4v.h` defines the cdecl API (version 1.0.1). Functions accepting a
 context must be serialized by the caller for that context. Different contexts
 may render concurrently. ESFMu contains internal pointers, so contexts must
 never be copied as raw memory.
@@ -72,7 +75,8 @@ later-chip overflow mode in this ESFMu revision maps normal negative samples
 to positive clipping, so it is deliberately not selected here. The original
 ESFMu sources are otherwise unmodified.
 
-Tests exercise all 128 melodic programs in both banks, drum-note handling,
+Tests compare both embedded banks against their original binary files and
+exercise compatible custom-bank loading, all 128 melodic programs, drum notes,
 sustain, stealing, controller/bend limits, context isolation, malformed bank
 rejection, SysEx reset/volume, and exact equivalence between whole-buffer and
 one-frame rendering at several rates. Hardware listening comparisons are

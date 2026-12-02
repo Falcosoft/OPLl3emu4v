@@ -2,5 +2,5 @@
 *.wav
 __pycache__/
 
-# ESS driver banks are supplied separately, never embedded or redistributed.
+# Ignore the old temporary bank-test directory. Embedded sources are in esfm_banks/.
 /esfm/banks/*.bin

@@ -11,12 +11,6 @@ jobs:
         arch: [Win32, x64]
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch reference banks for tests only
-        shell: bash
-        run: |
-          mkdir -p esfm/banks
-          curl --fail --location --output esfm/banks/bnk_common.bin https://raw.githubusercontent.com/djtuBIG-MaliceX/esfm-web/22f58c490a258193da3414a21cdcec1ced548f24/banks/bnk_common.bin
-          curl --fail --location --output esfm/banks/bnk_NT4.bin https://raw.githubusercontent.com/djtuBIG-MaliceX/esfm-web/22f58c490a258193da3414a21cdcec1ced548f24/banks/bnk_NT4.bin
       - run: cmake -S . -B build -A ${{ matrix.arch }}
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
@@ -33,12 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch reference banks for tests only
-        shell: bash
-        run: |
-          mkdir -p esfm/banks
-          curl --fail --location --output esfm/banks/bnk_common.bin https://raw.githubusercontent.com/djtuBIG-MaliceX/esfm-web/22f58c490a258193da3414a21cdcec1ced548f24/banks/bnk_common.bin
-          curl --fail --location --output esfm/banks/bnk_NT4.bin https://raw.githubusercontent.com/djtuBIG-MaliceX/esfm-web/22f58c490a258193da3414a21cdcec1ced548f24/banks/bnk_NT4.bin
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure

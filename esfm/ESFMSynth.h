@@ -15,6 +15,7 @@ public:
     void Render(int16_t *output, int frames);
     void PlaySysex(const uint8_t *data, uint32_t size);
     bool LoadBank(const uint8_t *data, uint32_t size);
+    bool SetBank(int bank);
     int GetPatch(uint8_t channel) const;
     int GetActiveVoiceCount() const;
     void SetGain(float value);

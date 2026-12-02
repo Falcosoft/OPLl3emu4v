@@ -9,6 +9,7 @@ EXPORTS
   esfm_reset
   esfm_play_sysex
   esfm_load_bank
+  esfm_set_bank
   esfm_get_patch
   esfm_get_active_voices
   esfm_set_gain
