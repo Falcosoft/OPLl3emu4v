@@ -3,7 +3,9 @@
 * **ESFMu**, Kagamiin and contributors, based on Nuked OPL3:
   https://github.com/Kagamiin/ESFMu
   Vendored from commit `f0407fda2f355ae31995063bc57620e106a6911a`.
-  Sources in `esfm/ESFMu/` are unmodified. Licensed LGPL 2.1 or later;
+  Sources in `esfm/ESFMu/` retain their upstream algorithms. A single `1llu`
+  constant in `esfm.c` is expressed as `(uint64_t)1` for VS 2005 compatibility.
+  Licensed LGPL 2.1 or later;
   the upstream license and acknowledgements accompany the sources.
 * **NATV.C**, leecher1337, with the esfm-web adaptation by dj.tuBIG/MaliceX:
   https://github.com/djtuBIG-MaliceX/esfm-web

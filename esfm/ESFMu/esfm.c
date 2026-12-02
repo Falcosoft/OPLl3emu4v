@@ -2175,7 +2175,7 @@ ESFM_update_timers(esfm_chip *chip)
 
 	if (chip->eg_tick || chip->eg_timer_overflow)
 	{
-		if (chip->eg_timer == (1llu << 36) - 1)
+		if (chip->eg_timer == (((uint64_t)1 << 36) - 1))
 		{
 			chip->eg_timer = 0;
 			chip->eg_timer_overflow = 1;

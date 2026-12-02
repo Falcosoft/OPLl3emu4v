@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<VisualStudioProject ProjectType="Visual C++" Version="8.00" Name="esfm4v" ProjectGUID="{B77996BD-4963-4765-9868-73FF54659821}" RootNamespace="esfm4v" Keyword="Win32Proj">
+	<Platforms>
+		<Platform Name="Win32" />
+		<Platform Name="x64" />
+	</Platforms>
+	<ToolFiles />
+	<Configurations>
+		<Configuration Name="Debug|Win32" OutputDirectory="$(ProjectDir)vs2005\Win32\Debug" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="2" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="0" AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated" PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;_DEBUG" ExceptionHandling="1" RuntimeLibrary="1" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" FloatingPointModel="0" ForceConformanceInForLoopScope="true" />
+			<Tool Name="VCResourceCompilerTool" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm4v.dll" ModuleDefinitionFile="$(ProjectDir)esfm\esfm4v.def" LinkIncremental="1" GenerateDebugInformation="true" ProgramDatabaseFile="$(OutDir)\esfm4v.pdb" ImportLibrary="$(OutDir)\esfm4v.lib" SubSystem="2" TargetMachine="1" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+		<Configuration Name="Debug|x64" OutputDirectory="$(ProjectDir)vs2005\x64\Debug" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="2" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="0" AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated" PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;_DEBUG" ExceptionHandling="1" RuntimeLibrary="1" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" FloatingPointModel="0" ForceConformanceInForLoopScope="true" />
+			<Tool Name="VCResourceCompilerTool" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm4v.dll" ModuleDefinitionFile="$(ProjectDir)esfm\esfm4v.def" LinkIncremental="1" GenerateDebugInformation="true" ProgramDatabaseFile="$(OutDir)\esfm4v.pdb" ImportLibrary="$(OutDir)\esfm4v.lib" SubSystem="2" TargetMachine="17" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+		<Configuration Name="Release|Win32" OutputDirectory="$(ProjectDir)vs2005\Win32\Release" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="2" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="2" AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated" PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG" ExceptionHandling="1" RuntimeLibrary="0" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" FloatingPointModel="0" ForceConformanceInForLoopScope="true" />
+			<Tool Name="VCResourceCompilerTool" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm4v.dll" ModuleDefinitionFile="$(ProjectDir)esfm\esfm4v.def" LinkIncremental="1" GenerateDebugInformation="true" ProgramDatabaseFile="$(OutDir)\esfm4v.pdb" ImportLibrary="$(OutDir)\esfm4v.lib" SubSystem="2" TargetMachine="1" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+		<Configuration Name="Release|x64" OutputDirectory="$(ProjectDir)vs2005\x64\Release" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="2" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="2" AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated" PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG" ExceptionHandling="1" RuntimeLibrary="0" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" FloatingPointModel="0" ForceConformanceInForLoopScope="true" />
+			<Tool Name="VCResourceCompilerTool" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm4v.dll" ModuleDefinitionFile="$(ProjectDir)esfm\esfm4v.def" LinkIncremental="1" GenerateDebugInformation="true" ProgramDatabaseFile="$(OutDir)\esfm4v.pdb" ImportLibrary="$(OutDir)\esfm4v.lib" SubSystem="2" TargetMachine="17" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+	</Configurations>
+	<References />
+	<Files>
+		<Filter Name="Source Files" Filter="cpp;c">
+			<File RelativePath=".\esfm\ESFMSynth.cpp" />
+			<File RelativePath=".\esfm\natv.cpp" />
+			<File RelativePath=".\esfm\c_interface.cpp" />
+			<File RelativePath=".\esfm\ESFMu\esfm.c" />
+			<File RelativePath=".\esfm\ESFMu\esfm_registers.c" />
+		</Filter>
+		<Filter Name="Header Files" Filter="h;def">
+			<File RelativePath=".\esfm\ESFMSynth.h" />
+			<File RelativePath=".\esfm\esfm4v.h" />
+			<File RelativePath=".\esfm\ESFMu\esfm.h" />
+			<File RelativePath=".\esfm\esfm4v.def" />
+			<File RelativePath=".\vs2005\compat\stdint.h" />
+			<File RelativePath=".\vs2005\compat\stdbool.h" />
+		</Filter>
+		<Filter Name="ESS Banks" Filter="bin">
+			<File RelativePath=".\esfm_banks\bnk_common.bin">
+				<FileConfiguration Name="Debug|Win32">
+					<Tool Name="VCCustomBuildTool" Description="Embedding ESS Common and NT4 banks" CommandLine="if not exist &quot;$(ProjectDir)vs2005\generated&quot; mkdir &quot;$(ProjectDir)vs2005\generated&quot;&#13;&#10;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot; &quot;$(ProjectDir)esfm_banks\bnk_common.bin&quot; &quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot; &quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" AdditionalDependencies="&quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot;;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot;" Outputs="&quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" />
+				</FileConfiguration>
+				<FileConfiguration Name="Debug|x64">
+					<Tool Name="VCCustomBuildTool" Description="Embedding ESS Common and NT4 banks" CommandLine="if not exist &quot;$(ProjectDir)vs2005\generated&quot; mkdir &quot;$(ProjectDir)vs2005\generated&quot;&#13;&#10;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot; &quot;$(ProjectDir)esfm_banks\bnk_common.bin&quot; &quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot; &quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" AdditionalDependencies="&quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot;;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot;" Outputs="&quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" />
+				</FileConfiguration>
+				<FileConfiguration Name="Release|Win32">
+					<Tool Name="VCCustomBuildTool" Description="Embedding ESS Common and NT4 banks" CommandLine="if not exist &quot;$(ProjectDir)vs2005\generated&quot; mkdir &quot;$(ProjectDir)vs2005\generated&quot;&#13;&#10;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot; &quot;$(ProjectDir)esfm_banks\bnk_common.bin&quot; &quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot; &quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" AdditionalDependencies="&quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot;;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot;" Outputs="&quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" />
+				</FileConfiguration>
+				<FileConfiguration Name="Release|x64">
+					<Tool Name="VCCustomBuildTool" Description="Embedding ESS Common and NT4 banks" CommandLine="if not exist &quot;$(ProjectDir)vs2005\generated&quot; mkdir &quot;$(ProjectDir)vs2005\generated&quot;&#13;&#10;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot; &quot;$(ProjectDir)esfm_banks\bnk_common.bin&quot; &quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot; &quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" AdditionalDependencies="&quot;$(ProjectDir)esfm_banks\bnk_NT4.bin&quot;;&quot;$(ProjectDir)vs2005\tools\$(ConfigurationName)\esfm_bankgen.exe&quot;" Outputs="&quot;$(ProjectDir)vs2005\generated\embedded_banks.h&quot;" />
+				</FileConfiguration>
+			</File>
+			<File RelativePath=".\esfm_banks\bnk_NT4.bin" />
+		</Filter>
+	</Files>
+	<Globals />
+</VisualStudioProject>

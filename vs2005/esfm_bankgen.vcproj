@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<VisualStudioProject ProjectType="Visual C++" Version="8.00" Name="esfm_bankgen" ProjectGUID="{C8A5922A-053A-40D7-BFD2-90C5317FCF06}" RootNamespace="esfm_bankgen" Keyword="Win32Proj">
+	<Platforms>
+		<Platform Name="Win32" />
+	</Platforms>
+	<ToolFiles />
+	<Configurations>
+		<Configuration Name="Debug|Win32" OutputDirectory="$(ProjectDir)tools\Debug" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="1" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="0" PreprocessorDefinitions="WIN32;_CONSOLE;_CRT_SECURE_NO_DEPRECATE;_DEBUG" ExceptionHandling="1" RuntimeLibrary="1" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm_bankgen.exe" LinkIncremental="1" GenerateDebugInformation="true" SubSystem="1" TargetMachine="1" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+		<Configuration Name="Release|Win32" OutputDirectory="$(ProjectDir)tools\Release" IntermediateDirectory="$(OutDir)\obj" ConfigurationType="1" CharacterSet="2">
+			<Tool Name="VCPreBuildEventTool" />
+			<Tool Name="VCCustomBuildTool" />
+			<Tool Name="VCMIDLTool" />
+			<Tool Name="VCCLCompilerTool" Optimization="2" PreprocessorDefinitions="WIN32;_CONSOLE;_CRT_SECURE_NO_DEPRECATE;NDEBUG" ExceptionHandling="1" RuntimeLibrary="0" UsePrecompiledHeader="0" WarningLevel="3" DebugInformationFormat="3" CompileAs="2" />
+			<Tool Name="VCPreLinkEventTool" />
+			<Tool Name="VCLinkerTool" OutputFile="$(OutDir)\esfm_bankgen.exe" LinkIncremental="1" GenerateDebugInformation="true" SubSystem="1" TargetMachine="1" />
+			<Tool Name="VCManifestTool" />
+			<Tool Name="VCPostBuildEventTool" />
+		</Configuration>
+	</Configurations>
+	<References />
+	<Files>
+		<File RelativePath=".\esfm_bankgen.cpp" />
+	</Files>
+	<Globals />
+</VisualStudioProject>

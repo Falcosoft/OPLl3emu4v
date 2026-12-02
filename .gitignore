@@ -4,3 +4,12 @@ __pycache__/
 
 # Ignore the old temporary bank-test directory. Embedded sources are in esfm_banks/.
 /esfm/banks/*.bin
+
+# VS 2005 build outputs and generated ESS bank header.
+/vs2005/generated/
+/vs2005/tools/
+/vs2005/Win32/
+/vs2005/x64/
+*.ncb
+*.suo
+*.vcproj.*.user

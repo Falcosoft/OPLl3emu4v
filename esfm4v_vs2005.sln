@@ -1,0 +1,38 @@
+﻿Microsoft Visual Studio Solution File, Format Version 9.00
+# Visual Studio 2005
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "esfm4v", "esfm4v_vs2005.vcproj", "{B77996BD-4963-4765-9868-73FF54659821}"
+	ProjectSection(ProjectDependencies) = postProject
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06} = {C8A5922A-053A-40D7-BFD2-90C5317FCF06}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "esfm_bankgen", "vs2005\esfm_bankgen.vcproj", "{C8A5922A-053A-40D7-BFD2-90C5317FCF06}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Win32 = Debug|Win32
+		Debug|x64 = Debug|x64
+		Release|Win32 = Release|Win32
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B77996BD-4963-4765-9868-73FF54659821}.Debug|Win32.ActiveCfg = Debug|Win32
+		{B77996BD-4963-4765-9868-73FF54659821}.Debug|Win32.Build.0 = Debug|Win32
+		{B77996BD-4963-4765-9868-73FF54659821}.Debug|x64.ActiveCfg = Debug|x64
+		{B77996BD-4963-4765-9868-73FF54659821}.Debug|x64.Build.0 = Debug|x64
+		{B77996BD-4963-4765-9868-73FF54659821}.Release|Win32.ActiveCfg = Release|Win32
+		{B77996BD-4963-4765-9868-73FF54659821}.Release|Win32.Build.0 = Release|Win32
+		{B77996BD-4963-4765-9868-73FF54659821}.Release|x64.ActiveCfg = Release|x64
+		{B77996BD-4963-4765-9868-73FF54659821}.Release|x64.Build.0 = Release|x64
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Debug|Win32.ActiveCfg = Debug|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Debug|Win32.Build.0 = Debug|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Debug|x64.ActiveCfg = Debug|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Debug|x64.Build.0 = Debug|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Release|Win32.ActiveCfg = Release|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Release|Win32.Build.0 = Release|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Release|x64.ActiveCfg = Release|Win32
+		{C8A5922A-053A-40D7-BFD2-90C5317FCF06}.Release|x64.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

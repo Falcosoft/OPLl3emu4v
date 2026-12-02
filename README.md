@@ -18,6 +18,27 @@ Replacing the files in `esfm_banks/` and rebuilding changes the embedded banks.
 
 ## Building
 
+### Visual Studio 2005
+
+Open **[esfm4v_vs2005.sln](esfm4v_vs2005.sln)** and build the solution with
+`Release | Win32` or `Release | x64`. The x64 option requires the VS 2005
+x64 compiler/tools to be installed. Output DLLs are:
+
+* `vs2005/Win32/Release/esfm4v.dll`
+* `vs2005/x64/Release/esfm4v.dll`
+
+Debug configurations are included too. Both DLL configurations use the static
+CRT. No CMake, Python or external bank-generation program is required.
+The solution first builds its own Win32 `esfm_bankgen` host tool, then generates
+the embedded bank header from the two files in `esfm_banks/`. The helper stays
+Win32 even when the DLL is x64; build the whole solution to honor that dependency.
+Changing either bank regenerates the header on the next build.
+
+See [vs2005/README.md](vs2005/README.md) for command-line builds and compatibility
+details. The historical `opl3emu_sol.sln` still builds the original OPL3 DLL.
+
+### Modern Visual Studio / CMake
+
 With Visual Studio 2019 (16.11 or later) or 2022 and CMake installed:
 
 ```bat
@@ -81,7 +102,8 @@ never be copied as raw memory.
 ESFMu uses the same default clipping revision as esfm-web. The optional
 later-chip overflow mode in this ESFMu revision maps normal negative samples
 to positive clipping, so it is deliberately not selected here. The original
-ESFMu sources are otherwise unmodified.
+ESFMu code has only a portable 64-bit literal spelling change for VS 2005;
+its synthesis algorithms are unchanged.
 
 Tests compare both embedded banks against their original binary files and
 exercise compatible custom-bank loading, all 128 melodic programs, drum notes,
