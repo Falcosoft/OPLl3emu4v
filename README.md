@@ -65,7 +65,15 @@ ctest --test-dir build --output-on-failure
 
 ## Behavior
 
-* Sixteen MIDI channels, GM percussion on channel 10.
+* Sixteen MIDI channels, GM percussion on channel 10 by default.
+* GM/GS/SC-88/XG/GM2 resets select the corresponding channel-routing mode.
+  GS rhythm-part SysEx can assign/remove multiple drum channels; XG bank MSB
+  127 adds drum channels (channel 10 keeps its designation on other MSBs), and
+  GM2 MSB 120 selects drums while other MSBs restore a melodic channel.
+  These rules follow Falcosoft OPL3EMU4V. Every drum channel uses the selected
+  ESS bank's single percussion map; no extra GS/XG drum kits are synthesized.
+  Drum Program Changes are ignored. `esfm_get_patch` returns 128 for any current
+  drum channel and its melodic program otherwise.
 * ESS Common and NT4 driver banks embedded in the DLL, with an additional
   memory-bank API for loading compatible custom instruments.
 * Original driver-style native register programming, velocity response,
@@ -87,15 +95,24 @@ ctest --test-dir build --output-on-failure
 * Bank changes silence current voices and retain channel programs/controllers.
   Sample-rate changes retain both voices and MIDI state.
 * Hard reset clears programs/controllers/voices and restores GM master volume.
-  Plugin gain is separate and is retained.
+  Plugin gain and selected MIDI mode are retained; only channel 10 is designated
+  as drums afterward. System-reset SysEx also selects the requested MIDI mode.
 * GM/GM2, GS/SC-88 and XG resets are accepted; all use the ESS GM mapping.
   This is not a full GS/XG/GM2 implementation. Unsupported controllers and
   SysEx are ignored, as appropriate for this driver-style GM backend.
 * Universal master volume uses all 14 bits, independently of plugin gain.
-* The driver's bend lookup tables support 0..24 semitones; Data Entry values
-  above 24 are limited to that range instead of reading outside the tables.
+* CC120 immediately gates off the channel's active, sustained and releasing
+  voices; other channels and their controllers continue unchanged. CC123 and
+  the original new-note-only channel pan behavior remain as in the ESS port.
+* Voice stealing explicitly compares modulo-16-bit ages, matching the original
+  NT4 binary's unsigned SI subtraction across timer rollover.
+* RPN 0 Data Entry MSB accepts all 0..127 semitone values. The native lookup path
+  is retained through 24 semitones; larger ranges use a cached frequency ratio,
+  with saturation only at the ESFM FNUM/block frequency limits. Cents, Data
+  Increment/Decrement and other RPN behaviors retain the existing limitations.
+  Range changes retain the driver's deferred pitch-refresh behavior.
 
-`esfm/esfm4v.h` defines the cdecl API (version 1.0.3). Functions accepting a
+`esfm/esfm4v.h` defines the cdecl API (version 1.0.4). Functions accepting a
 context must be serialized by the caller for that context. Different contexts
 may render concurrently. ESFMu contains internal pointers, so contexts must
 never be copied as raw memory.

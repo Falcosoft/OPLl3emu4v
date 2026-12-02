@@ -22,6 +22,7 @@ public:
     void EnableModulation(bool enabled);
 
 private:
+    friend struct ESFMTestAccess;
     ESFMSynth(const ESFMSynth &);
     ESFMSynth &operator=(const ESFMSynth &);
     struct voiceStruct {
@@ -49,8 +50,16 @@ private:
     bool modulation_enabled;
     uint8_t mod_wheel[16];
     uint64_t native_samples;
+    enum MidiMode { MIDI_GM, MIDI_GS, MIDI_XG, MIDI_GM2 };
+    MidiMode midi_mode;
+    uint16_t drum_channels;
+    double wide_bend_scale[16];
 
     void ResetChip();
+    bool IsDrumChannel(uint8_t channel) const;
+    void AllSoundOff(uint8_t channel);
+    void UpdateBendScale(uint8_t channel);
+    uint16_t PitchRegisters(uint16_t detune, uint8_t block, uint8_t channel, double modulation = 1.0);
     double ModulationScale(const voiceStruct &voice) const;
     void UpdateVoicePitch(int voice);
     void RefreshModulation(uint8_t channel);

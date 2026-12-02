@@ -133,6 +133,7 @@ void  ESFMSynth::MidiPitchBend
    // Remember the current bend..
 
    giBend[ bChannel ] = iBend ;
+   UpdateBendScale(bChannel);
 
    // Loop through all the notes looking for the right
    // channel.  Anything with the right channel gets its
@@ -193,6 +194,16 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                 // D1("\nChangeControl");
                 /* change control */
                 switch (data1) {
+                        case 0:
+                                // Match the OPL3 core's XG/GM2 drum-bank rules.
+                                if (midi_mode == MIDI_XG) {
+                                    if (data2 == 127) drum_channels |= uint16_t(1u << bChannel);
+                                    else if (bChannel != 9) drum_channels &= uint16_t(~(1u << bChannel));
+                                } else if (midi_mode == MIDI_GM2) {
+                                    if (data2 == 120) drum_channels |= uint16_t(1u << bChannel);
+                                    else drum_channels &= uint16_t(~(1u << bChannel));
+                                }
+                                break;
                         case 1:
                                 // Remember CC1 while disabled, but do not
                                 // change the original ESS output until enabled.
@@ -202,8 +213,10 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                                 }
                                 break;
                         case 6:
-                                if ( (hold_table[bChannel] & 6) == 6 )
-                                    gbChanBendRange[bChannel] = data2 > 24 ? 24 : data2;
+                                if ( (hold_table[bChannel] & 6) == 6 ) {
+                                    gbChanBendRange[bChannel] = data2;
+                                    UpdateBendScale(bChannel);
+                                }
                                 break;
                         case 7:
                                 gbChanAtten[bChannel] = gbVelocityAtten[data2 >> 2];
@@ -253,6 +266,8 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                                 hold_table[bChannel] &= ~4;
                                 break;
                         case 120:
+                                AllSoundOff(bChannel);
+                                break;
                         case 124:
                         case 125:
                                 for (i = 0; i < NUM2VOICES; i++)
@@ -299,7 +314,7 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                 break;
 
         case 0xc0:
-                program_table[bChannel] = data1;
+                if (!IsDrumChannel(bChannel)) program_table[bChannel] = data1;
                 break;
 
         case 0xe0:
@@ -321,6 +336,7 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
 void  ESFMSynth::fmreset() 
 {
     master_volume = 16383;
+    drum_channels = uint16_t(1u << 9);
     ResetChip();
     memset(voice_table, 0, sizeof(voice_table));
     memset(program_table, 0, sizeof(program_table));
@@ -333,6 +349,7 @@ void  ESFMSynth::fmreset()
     {
         giBend[i]           = 0x2000;
         gbChanBendRange[i]  = 0x02;
+        wide_bend_scale[i]  = 1.0;
         hold_table[i]       = 0x00;
         gbChanExpr[i]       = 0x7F;
         gbChanVolume[i]     = 0x64;
@@ -425,7 +442,7 @@ void ESFMSynth::note_on(uint8_t bChannel, uint8_t bNote, uint8_t bVelocity)
     uint8_t flags_voice1;
     int fixed_pitch;
 
-    if ( bChannel == 9 )
+    if (IsDrumChannel(bChannel))
         patch = bNote + 128;
     else
         patch = program_table[bChannel];
@@ -556,6 +573,21 @@ void ESFMSynth::voice_off(int voiceNr)
     gwTimer++;
 }
 
+void ESFMSynth::AllSoundOff(uint8_t channel)
+{
+    for (int i = 0; i < NUM2VOICES; ++i) {
+        if (!voice_table[i].flags1 || voice_table[i].bChannel != channel) continue;
+        voice_off(i);
+        // Silence active, sustained and already-releasing voices. Output gates
+        // also stop long FM feedback tails; normal note setup restores all regs.
+        for (int op = 0; op < OPS_PER_CHAN; ++op) {
+            fmwrite(i * 32 + op * 8 + 1, (voice_table[i].reg1[op] & 0xc0) | 63);
+            fmwrite(i * 32 + op * 8 + 7, 0);
+        }
+        voice_table[i].flags1 = 0;
+    }
+}
+
 void ESFMSynth::find_voice(bool patch1617_allowed_voice1, bool patch1617_allowed_voice2, uint8_t bChannel, uint8_t bNote)
 {
     int i;
@@ -651,12 +683,15 @@ int ESFMSynth::steal_voice(int patch1617_allowed, int excluded)
     for (i=0; i<max_voices; i++)
     {
         if ((int)i == excluded) continue;
-        chn = voice_table[i].bChannel == 9?1:voice_table[i].bChannel+2;
+        chn = IsDrumChannel(voice_table[i].bChannel) ? 1 : voice_table[i].bChannel + 2;
+        // The NT4 binary subtracts in SI and compares unsigned 16-bit ages.
+        // Explicit narrowing avoids signed int promotion across counter wrap.
+        const uint16_t age = uint16_t(gwTimer - voice_table[i].wTime);
         if (bit3 == (voice_table[i].flags1 & 8))
         {
             if (chn <= chncmp)
             {
-                if (chn != chncmp || (gwTimer - voice_table[i].wTime) <= timediff)
+                if (chn != chncmp || age <= timediff)
                     continue;
             }
             else
@@ -671,7 +706,7 @@ int ESFMSynth::steal_voice(int patch1617_allowed, int excluded)
         }
         else continue;
         
-        timediff = gwTimer - voice_table[i].wTime;
+        timediff = age;
         last_voice = i;
     }
     voice_off(last_voice);
@@ -761,7 +796,7 @@ void  ESFMSynth::setup_operator(
         }
         detune += fnum[notemod12];
         voice_table[voicenr].reg5[oper] = (uint8_t)((HIBYTE(detune) & 3) | (gBankMem[offset + 5] & 0xE0) | (block << 2)); // detune | delay | block
-        fnum_block = MidiCalcFAndB(NATV_CalcBend((uint16_t)detune, giBend[bChannel], (uint16_t)gbChanBendRange[bChannel]), (uint8_t)block);
+        fnum_block = PitchRegisters((uint16_t)detune, (uint8_t)block, (uint8_t)bChannel);
         reg4 = LOBYTE(fnum_block);
         reg5 = HIBYTE(fnum_block) | (voice_table[voicenr].reg5[oper] & 0xE0);
         voice_table[voicenr].detune[oper] = (uint16_t)detune;

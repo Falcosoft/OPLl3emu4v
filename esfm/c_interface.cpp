@@ -4,7 +4,7 @@
 #include <cstring>
 
 extern "C" {
-uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010003; }
+uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010004; }
 esfm_context ESFM4V_CALL esfm_create_context() { return new(std::nothrow) ESFMSynth; }
 void ESFM4V_CALL esfm_free_context(esfm_context c) { delete static_cast<ESFMSynth *>(c); }
 void ESFM4V_CALL esfm_init(esfm_context c, int rate) { if (c) static_cast<ESFMSynth *>(c)->Init(rate); }

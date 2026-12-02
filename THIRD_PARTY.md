@@ -18,6 +18,10 @@
   vibrato modeled on Falcosoft OPL3EMU4V.
   Operator fine tuning restores the signed-byte read in leecher1337's original
   `src/essplaymid/NATV.C`; esfm-web's unsigned read caused excessive detuning.
+  Voice-age comparison explicitly restores the modulo-16-bit subtraction used
+  by the original NT4 AUDDRIVE.DLL assembly, unlike the reconstructed C code.
+  Further adaptations include immediate CC120 gating, safe full-range pitch
+  sensitivity, and GM/GS/XG/GM2 drum-channel routing from Falcosoft OPL3EMU4V.
 * **ESS banks** `bnk_common.bin` and `bnk_NT4.bin`: reference files available from
   the same esfm-web commit, originally extracted from ESS drivers. ESS retains
   the rights to its bank data. The repository owner supplied these files in

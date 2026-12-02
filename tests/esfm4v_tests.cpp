@@ -188,6 +188,104 @@ static void modulation_tests() {
     }
     esfm_free_context(a); esfm_free_context(b);
 }
+
+static void sound_off_tests() {
+    esfm_context a = esfm_create_context(), b = esfm_create_context();
+    auto bank = sine_bank();
+    CHECK(esfm_load_bank(a, bank.data(), uint32_t(bank.size())));
+    CHECK(esfm_load_bank(b, bank.data(), uint32_t(bank.size())));
+    // Cover key-held, pedal-held and already-releasing voices with long tails.
+    for (int kind = 0; kind < 3; ++kind) {
+        esfm_reset(a);
+        if (kind == 1) midi(a, 0xb0, 64, 127);
+        midi(a, 0x90, 69, 127); CHECK(audible(render(a, 2048)));
+        if (kind) midi(a, 0x80, 69);
+        midi(a, 0xb0, 120, 0);
+        CHECK(esfm_get_active_voices(a) == 0);
+        render(a, 16); // Drain the native write/output and resampling pipeline.
+        const auto silence = render(a, 2048);
+        CHECK(std::count(silence.begin(), silence.end(), 0) == int(silence.size()));
+        midi(a, 0xb0, 7, 127); midi(a, 0xb0, 11, 127); midi(a, 0xe0, 127, 127);
+        CHECK(!audible(render(a, 1024))); // Later controllers cannot revive tails.
+        midi(a, 0x90, 72, 127); CHECK(audible(render(a, 2048)));
+    }
+    // Kill just one channel; the other channel must keep its exact waveform.
+    esfm_reset(a); esfm_reset(b);
+    midi(a, 0x90, 60, 127);
+    midi(a, 0x91, 72, 127); midi(b, 0x91, 72, 127);
+    render(a, 2048); render(b, 2048);
+    midi(a, 0xb0, 120, 0);
+    render(a, 16); render(b, 16);
+    CHECK(esfm_get_active_voices(a) == 1);
+    CHECK(render(a, 2048) == render(b, 2048));
+    // Retain the requested original CC123+sustain behavior.
+    esfm_reset(a); midi(a, 0xb0, 64, 127); midi(a, 0x90, 69, 127);
+    render(a, 512); midi(a, 0xb0, 123, 0);
+    CHECK(esfm_get_active_voices(a) == 0 && audible(render(a, 1024)));
+    esfm_free_context(a); esfm_free_context(b);
+}
+
+static void gs_drum(esfm_context c, int channel, int value, bool valid = true) {
+    const uint8_t part = uint8_t(channel == 9 ? 0 : (channel < 9 ? channel + 1 : channel));
+    uint8_t data[] = {0xf0,0x41,0x10,0x42,0x12,0x40,uint8_t(0x10 + part),0x15,uint8_t(value),0,0xf7};
+    data[9] = uint8_t((-int(data[5] + data[6] + data[7] + data[8])) & 127);
+    if (!valid) data[9] ^= 1;
+    esfm_play_sysex(c, data, sizeof(data));
+}
+
+static void drum_channel_tests() {
+    const uint8_t gm[] = {0xf0,0x7e,0x7f,9,1,0xf7};
+    const uint8_t gm2[] = {0xf0,0x7e,0x7f,9,3,0xf7};
+    const uint8_t gs[] = {0xf0,0x41,0x10,0x42,0x12,0x40,0,0x7f,0,0x41,0xf7};
+    const uint8_t sc88[] = {0xf0,0x41,0x10,0x42,0x12,0,0,0x7f,0,1,0xf7};
+    const uint8_t xg[] = {0xf0,0x43,0x10,0x4c,0,0,0x7e,0,0xf7};
+    esfm_context a = esfm_create_context(), b = esfm_create_context();
+    for (int bank = 0; bank < 2; ++bank) {
+        select_bank(a, bank); select_bank(b, bank);
+        esfm_play_sysex(a, gs, sizeof(gs));
+        for (int ch = 0; ch < 16; ++ch) {
+            if (ch != 9) midi(a, 0xc0 + ch, 40);
+            gs_drum(a, ch, 1);
+            CHECK(esfm_get_patch(a, ch) == 128);
+        }
+        // GS part-to-channel mapping and independent removal of every part.
+        for (int ch = 0; ch < 16; ++ch) {
+            gs_drum(a, ch, 0);
+            CHECK(esfm_get_patch(a, ch) == (ch == 9 ? 0 : 40));
+        }
+        gs_drum(a, 0, 1, false); CHECK(esfm_get_patch(a, 0) == 40);
+        gs_drum(a, 0, 2); midi(a, 0xc0, 100);
+        CHECK(esfm_get_patch(a, 0) == 128);
+        gs_drum(a, 0, 0); CHECK(esfm_get_patch(a, 0) == 40);
+        // Added drum channels render the same ESS instruments as default ch10.
+        gs_drum(a, 0, 1);
+        esfm_reset(b);
+        midi(a, 0x90, 38, 100); midi(b, 0x99, 38, 100);
+        CHECK(render(a, 4096) == render(b, 4096));
+        esfm_play_sysex(a, xg, sizeof(xg));
+        for (int ch = 0; ch < 16; ++ch) CHECK(esfm_get_patch(a, ch) == (ch == 9 ? 128 : 0));
+        midi(a, 0xb0, 0, 127); midi(a, 0xbf, 0, 127); midi(a, 0xb9, 0, 0);
+        CHECK(esfm_get_patch(a, 0) == 128 && esfm_get_patch(a, 15) == 128 && esfm_get_patch(a, 9) == 128);
+        midi(a, 0xb0, 0, 0); CHECK(esfm_get_patch(a, 0) == 0);
+        CHECK(select_bank(a, 1 - bank)); esfm_init(a, 96000);
+        CHECK(esfm_get_patch(a, 15) == 128); // Bank/rate changes retain roles/mode.
+        midi(a, 0xbf, 0, 0); CHECK(esfm_get_patch(a, 15) == 0);
+        esfm_init(a, 49716);
+        esfm_play_sysex(a, gm2, sizeof(gm2));
+        midi(a, 0xb0, 0, 120); midi(a, 0xbf, 0, 120);
+        CHECK(esfm_get_patch(a, 0) == 128 && esfm_get_patch(a, 15) == 128);
+        midi(a, 0xb9, 0, 121); CHECK(esfm_get_patch(a, 9) == 0);
+        midi(a, 0xb0, 0, 121); CHECK(esfm_get_patch(a, 0) == 0);
+        esfm_play_sysex(a, sc88, sizeof(sc88));
+        midi(a, 0xbf, 0, 127); CHECK(esfm_get_patch(a, 15) == 0); // GS ignores XG bank semantics.
+        gs_drum(a, 15, 1); CHECK(esfm_get_patch(a, 15) == 128);
+        esfm_play_sysex(a, gm, sizeof(gm));
+        midi(a, 0xb0, 0, 127); CHECK(esfm_get_patch(a, 0) == 0);
+        CHECK(esfm_get_patch(a, 9) == 128 && esfm_get_patch(a, 15) == 0);
+        CHECK(esfm_get_patch(b, 0) == 0); // Context isolation.
+    }
+    esfm_free_context(a); esfm_free_context(b);
+}
 int main(int argc, char **argv) {
     CHECK(argc == 2);
     const char *names[] = {"bnk_common.bin", "bnk_NT4.bin"};
@@ -197,9 +295,11 @@ int main(int argc, char **argv) {
         banks[i].assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
         CHECK(banks[i].size() >= 512);
     }
-    CHECK(esfm_get_version() == 0x10003);
+    CHECK(esfm_get_version() == 0x10004);
     fine_tuning_tests();
     modulation_tests();
+    sound_off_tests();
+    drum_channel_tests();
     esfm_context a = esfm_create_context(), b = esfm_create_context();
     CHECK(a && b);
     // A fresh context plays the embedded Common bank without any file load.

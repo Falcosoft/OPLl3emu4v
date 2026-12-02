@@ -4,7 +4,7 @@
 #include <cmath>
 
 ESFMSynth::ESFMSynth() : sample_rate(49716), phase(0), gain(1), master_volume(16383),
-    modulation_enabled(false), native_samples(0)
+    modulation_enabled(false), native_samples(0), midi_mode(MIDI_GM)
 {
     memset(bank_data, 0, sizeof(bank_data));
     fmreset();
@@ -76,6 +76,36 @@ double ESFMSynth::ModulationScale(const voiceStruct &voice) const
     return std::pow(2.0, lfo / (8192.0 * 12.0));
 }
 
+void ESFMSynth::UpdateBendScale(uint8_t channel)
+{
+    // Computed only on a bend/range MIDI message, never per operator/sample.
+    int bend = giBend[channel];
+    if (bend >= 0x3f80) bend = 0x4000; // Original ESS upper-end convention.
+    wide_bend_scale[channel] = gbChanBendRange[channel] > 24 ?
+        std::pow(2.0, gbChanBendRange[channel] * (bend - 8192) / (8192.0 * 12.0)) : 1.0;
+}
+
+uint16_t ESFMSynth::PitchRegisters(uint16_t detune, uint8_t block, uint8_t channel, double modulation)
+{
+    if (gbChanBendRange[channel] <= 24 || giBend[channel] == 0x2000) {
+        // Keep the original table/rounding/register behavior in its valid range.
+        uint32_t pitch = NATV_CalcBend(detune, giBend[channel], gbChanBendRange[channel]);
+        if (modulation != 1.0) pitch = uint32_t(std::floor(pitch * modulation + 0.5));
+        return uint16_t(MidiCalcFAndB(pitch, block));
+    }
+    // Preserve fractional FNUMs until the target block is chosen. This avoids
+    // both table overreads on wide bends and premature zero-frequency rounding.
+    double pitch = double(detune) * (1u << block) * wide_bend_scale[channel] * modulation;
+    unsigned target_block = 0;
+    while (pitch >= 1023.5 && target_block < 7) {
+        pitch *= 0.5;
+        ++target_block;
+    }
+    if (pitch < 1.0) pitch = 1.0;
+    if (pitch > 1023.0) pitch = 1023.0;
+    return uint16_t((target_block << 10) | uint16_t(std::floor(pitch + 0.5)));
+}
+
 void ESFMSynth::UpdateVoicePitch(int index)
 {
     const voiceStruct &voice = voice_table[index];
@@ -83,9 +113,7 @@ void ESFMSynth::UpdateVoicePitch(int index)
     for (unsigned op = 0; op < 4; ++op) {
         // Keep the ESS patch's fixed-pitch operators (e.g. drum components).
         if (voice.bPatch & (0x10 << op)) continue;
-        uint32_t pitch = NATV_CalcBend(voice.detune[op], giBend[voice.bChannel], gbChanBendRange[voice.bChannel]);
-        if (scale != 1.0) pitch = uint32_t(std::floor(pitch * scale + 0.5));
-        const uint16_t fnum = uint16_t(MidiCalcFAndB(pitch, (voice.reg5[op] >> 2) & 7));
+        const uint16_t fnum = PitchRegisters(voice.detune[op], (voice.reg5[op] >> 2) & 7, voice.bChannel, scale);
         const uint16_t reg = uint16_t(index * 32 + op * 8);
         ESFM_write_reg_buffered_fast(&chip, reg + 5, uint8_t((fnum >> 8) | (voice.reg5[op] & 0xe0)));
         ESFM_write_reg_buffered_fast(&chip, reg + 4, uint8_t(fnum));
@@ -145,7 +173,12 @@ void ESFMSynth::Render(int16_t *output, int frames)
 int ESFMSynth::GetPatch(uint8_t channel) const
 {
     if (channel >= 16) return -1;
-    return channel == 9 ? 128 : program_table[channel];
+    return IsDrumChannel(channel) ? 128 : program_table[channel];
+}
+
+bool ESFMSynth::IsDrumChannel(uint8_t channel) const
+{
+    return (drum_channels & (1u << channel)) != 0;
 }
 
 int ESFMSynth::GetActiveVoiceCount() const
@@ -158,19 +191,36 @@ int ESFMSynth::GetActiveVoiceCount() const
 void ESFMSynth::PlaySysex(const uint8_t *data, uint32_t size)
 {
     if (!data || size < 2 || data[0] != 0xf0 || data[size - 1] != 0xf7) return;
-    // Universal GM / GM2 reset. All modes use the ESS GM instrument mapping.
+    // Mode/channel routing follows Falcosoft OPL3EMU4V. All modes still use
+    // the selected ESS bank's single GM melodic/percussion instrument set.
+    MidiMode mode = midi_mode;
     bool reset = size == 6 && data[1] == 0x7e && data[3] == 9 &&
                  (data[4] == 1 || data[4] == 3);
+    if (reset) mode = data[4] == 3 ? MIDI_GM2 : MIDI_GM;
     // Roland GS / SC-88 resets and Yamaha XG reset are accepted as GM resets.
     if (size == 11 && data[1] == 0x41 && data[3] == 0x42 && data[4] == 0x12) {
-        if (data[5] == 0x40 && data[6] == 0 && data[7] == 0x7f && data[8] == 0 && data[9] == 0x41) reset = true;
-        if (data[5] == 0 && data[6] == 0 && data[7] == 0x7f && data[8] == 0 && data[9] == 1) reset = true;
+        if ((data[5] == 0x40 && data[6] == 0 && data[7] == 0x7f && data[8] == 0 && data[9] == 0x41) ||
+            (data[5] == 0 && data[6] == 0 && data[7] == 0x7f && data[8] == 0 && data[9] == 1)) {
+            reset = true;
+            mode = MIDI_GS;
+        } else if (data[5] == 0x40 && (data[6] & 0xf0) == 0x10 && data[7] == 0x15 &&
+                   data[8] < 128 && data[9] < 128 &&
+                   ((data[5] + data[6] + data[7] + data[8] + data[9]) & 127) == 0) {
+            // GS part order is 10,1..9,11..16, not straight MIDI channel order.
+            const unsigned part = data[6] & 15;
+            const unsigned channel = part == 0 ? 9 : (part <= 9 ? part - 1 : part);
+            if (data[8]) drum_channels |= uint16_t(1u << channel);
+            else drum_channels &= uint16_t(~(1u << channel));
+        }
     }
     if (size == 9 && data[1] == 0x43 && (data[2] & 0xf0) == 0x10 &&
-        data[3] == 0x4c && data[4] == 0 && data[5] == 0 && data[6] == 0x7e && data[7] == 0) reset = true;
+        data[3] == 0x4c && data[4] == 0 && data[5] == 0 && data[6] == 0x7e && data[7] == 0) {
+        reset = true;
+        mode = MIDI_XG;
+    }
     if (reset) {
-        master_volume = 16383;
         fmreset();
+        midi_mode = mode;
     } else if (size == 8 && data[1] == 0x7f && data[3] == 4 && data[4] == 1 &&
                data[5] < 128 && data[6] < 128) {
         master_volume = uint16_t(data[5]) | (uint16_t(data[6]) << 7);

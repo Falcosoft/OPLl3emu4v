@@ -42,4 +42,6 @@ jobs:
           build-legacy-cpp98/esfm_bankgen esfm_banks/bnk_common.bin esfm_banks/bnk_NT4.bin build-legacy-cpp98/embedded_banks.h
           g++ -std=c++98 -pedantic-errors -O2 -fPIC -shared -Ivs2005/compat -Iesfm -Ibuild-legacy-cpp98 esfm/ESFMu/esfm.c esfm/ESFMu/esfm_registers.c esfm/ESFMSynth.cpp esfm/natv.cpp esfm/c_interface.cpp -o build-legacy-cpp98/libesfm4v.so
           g++ -std=c++11 -O2 -Iesfm tests/esfm4v_tests.cpp -Lbuild-legacy-cpp98 -lesfm4v -Wl,-rpath,'$ORIGIN' -o build-legacy-cpp98/esfm4v_tests
+          g++ -std=c++98 -pedantic-errors -O2 -Ivs2005/compat -Iesfm tests/esfm4v_state_tests.cpp -Lbuild-legacy-cpp98 -lesfm4v -Wl,-rpath,'$ORIGIN' -o build-legacy-cpp98/esfm4v_state_tests
       - run: build-legacy-cpp98/esfm4v_tests esfm_banks
+      - run: build-legacy-cpp98/esfm4v_state_tests
