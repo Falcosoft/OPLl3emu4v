@@ -1,4 +1,4 @@
-﻿Microsoft Visual Studio Solution File, Format Version 9.00
+Microsoft Visual Studio Solution File, Format Version 9.00
 # Visual Studio 2005
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "esfm4v", "esfm4v_vs2005.vcproj", "{B77996BD-4963-4765-9868-73FF54659821}"
 	ProjectSection(ProjectDependencies) = postProject
