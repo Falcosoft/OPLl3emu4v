@@ -3,7 +3,8 @@
 #include <cstring>
 #include <cmath>
 
-ESFMSynth::ESFMSynth() : sample_rate(49716), phase(0), gain(1), master_volume(16383)
+ESFMSynth::ESFMSynth() : sample_rate(49716), phase(0), gain(1), master_volume(16383),
+    modulation_enabled(false), native_samples(0)
 {
     memset(bank_data, 0, sizeof(bank_data));
     fmreset();
@@ -18,6 +19,7 @@ void ESFMSynth::ResetChip()
     ESFM_write_port(&chip, 2, 0x05);
     ESFM_write_port(&chip, 3, 0x80);
     phase = 0;
+    native_samples = 0;
     previous[0] = previous[1] = current[0] = current[1] = 0;
 }
 
@@ -61,6 +63,57 @@ void ESFMSynth::SetGain(float value)
     gain = value < 0 ? 0 : (value > 1 ? 1 : value);
 }
 
+double ESFMSynth::ModulationScale(const voiceStruct &voice) const
+{
+    if (!modulation_enabled || !mod_wheel[voice.bChannel]) return 1.0;
+    // Match OPL3EMU4V's actual LFO formula: an 8000-native-sample period
+    // (6.2145 Hz), with CC1 * 32 / 8192 semitones of peak pitch deviation.
+    // Each new voice starts at zero phase; both layers of a note stay in sync.
+    const uint64_t age = native_samples - voice.start_sample;
+    const double angle = double(age % 8000) * (6.2831853071795864769 / 8000.0);
+    const double lfo = std::floor(0.5 + mod_wheel[voice.bChannel] * 32.0 * std::sin(angle));
+    if (lfo == 0) return 1.0;
+    return std::pow(2.0, lfo / (8192.0 * 12.0));
+}
+
+void ESFMSynth::UpdateVoicePitch(int index)
+{
+    const voiceStruct &voice = voice_table[index];
+    const double scale = ModulationScale(voice);
+    for (unsigned op = 0; op < 4; ++op) {
+        // Keep the ESS patch's fixed-pitch operators (e.g. drum components).
+        if (voice.bPatch & (0x10 << op)) continue;
+        uint32_t pitch = NATV_CalcBend(voice.detune[op], giBend[voice.bChannel], gbChanBendRange[voice.bChannel]);
+        if (scale != 1.0) pitch = uint32_t(std::floor(pitch * scale + 0.5));
+        const uint16_t fnum = uint16_t(MidiCalcFAndB(pitch, (voice.reg5[op] >> 2) & 7));
+        const uint16_t reg = uint16_t(index * 32 + op * 8);
+        ESFM_write_reg_buffered_fast(&chip, reg + 5, uint8_t((fnum >> 8) | (voice.reg5[op] & 0xe0)));
+        ESFM_write_reg_buffered_fast(&chip, reg + 4, uint8_t(fnum));
+    }
+}
+
+void ESFMSynth::RefreshModulation(uint8_t channel)
+{
+    // Include release tails so CC1=0 / disabling the option cannot leave an
+    // old voice at its last vibrato pitch. Never retrigger an envelope/key-on.
+    for (int i = 0; i < 18; ++i)
+        if (voice_table[i].flags1 && voice_table[i].bChannel == channel) UpdateVoicePitch(i);
+}
+
+void ESFMSynth::UpdateModulation()
+{
+    for (int i = 0; i < 18; ++i)
+        if (voice_table[i].flags1 && mod_wheel[voice_table[i].bChannel]) UpdateVoicePitch(i);
+}
+
+void ESFMSynth::EnableModulation(bool enabled)
+{
+    if (modulation_enabled == enabled) return;
+    modulation_enabled = enabled;
+    for (int channel = 0; channel < 16; ++channel)
+        if (mod_wheel[channel]) RefreshModulation(uint8_t(channel));
+}
+
 void ESFMSynth::Render(int16_t *output, int frames)
 {
     if (!output || frames <= 0) return;
@@ -72,7 +125,12 @@ void ESFMSynth::Render(int16_t *output, int frames)
         phase += step;
         while (phase >= 1.0) {
             previous[0] = current[0]; previous[1] = current[1];
+            // A fixed native-clock interval keeps timing independent of host
+            // sample rate, buffer size, and MIDI-event render fragmentation.
+            // 388.4 control updates/second; never calculate vibrato per sample.
+            if (modulation_enabled && (native_samples & 127) == 0) UpdateModulation();
             ESFM_generate(&chip, current);
+            ++native_samples;
             phase -= 1.0;
         }
         for (int c = 0; c < 2; ++c) {

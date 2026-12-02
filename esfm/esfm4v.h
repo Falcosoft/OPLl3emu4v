@@ -30,6 +30,9 @@ ESFM4V_API int ESFM4V_CALL esfm_set_bank(esfm_context ctx, int bank);
 ESFM4V_API int ESFM4V_CALL esfm_get_patch(esfm_context ctx, uint8_t channel);
 ESFM4V_API int ESFM4V_CALL esfm_get_active_voices(esfm_context ctx);
 ESFM4V_API void ESFM4V_CALL esfm_set_gain(esfm_context ctx, float gain);
+// Optional software CC1 pitch vibrato. Disabled by default; MIDI resets clear
+// controller values but preserve this setting. Pass 0 to disable, 1 to enable.
+ESFM4V_API void ESFM4V_CALL esfm_enable_modulation(esfm_context ctx, int enabled);
 #ifdef __cplusplus
 }
 #endif

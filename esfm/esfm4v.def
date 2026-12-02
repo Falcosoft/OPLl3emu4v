@@ -13,3 +13,4 @@ EXPORTS
   esfm_get_patch
   esfm_get_active_voices
   esfm_set_gain
+  esfm_enable_modulation

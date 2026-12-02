@@ -31,9 +31,6 @@ static const uint8_t gbVelocityAtten[32] = {
         7, 6, 5, 5, 4, 4, 3, 3,
         2, 2, 1, 1, 1, 0, 0, 0 };
 
-static const uint8_t pmask_MidiPitchBend[4] = {
-        0x10, 0x20, 0x40, 0x80 };
-
 static const uint16_t NATV_table1[64] = {
     1024, 1025, 1026, 1027, 1028, 1029, 1030, 1030, 1031, 1032,
     1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042,
@@ -129,8 +126,7 @@ void  ESFMSynth::MidiPitchBend
     uint16_t          iBend
 )
 {
-   uint16_t i, j;
-   uint16_t bnd;
+   uint16_t i;
 
    // D1( "\nMidiPitchBend" ) ;
 
@@ -145,14 +141,7 @@ void  ESFMSynth::MidiPitchBend
    for (i = 0; i < NUM2VOICES; i++)
       if (voice_table[ i ].bChannel == bChannel && (voice_table[ i ].flags1 & 1))
       {
-         for (j = 0 ; j < OPS_PER_CHAN; j++ )
-         {
-             if ((pmask_MidiPitchBend[j] & voice_table[ i ].bPatch)) continue;
-             bnd = NATV_CalcBend( voice_table[ i ].detune[ j ], iBend, gbChanBendRange[bChannel] ) ;
-             bnd = MidiCalcFAndB( bnd, (uint8_t)((voice_table[ i ].reg5[ j ] >> 2) & 7)) ;
-             fmwrite( (uint32_t)(32 * i + 8 * j + 5), (uint8_t)(HIBYTE(bnd) | (voice_table[ i ].reg5[ j ] & 0xE0)) );
-             fmwrite( (uint32_t)(32 * i + 8 * j + 4), (uint8_t)(bnd & 0xFF));
-         }
+         UpdateVoicePitch(i);
       }
 
 } // end of MidiPitchBend()
@@ -204,6 +193,14 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                 // D1("\nChangeControl");
                 /* change control */
                 switch (data1) {
+                        case 1:
+                                // Remember CC1 while disabled, but do not
+                                // change the original ESS output until enabled.
+                                if (mod_wheel[bChannel] != data2) {
+                                    mod_wheel[bChannel] = data2;
+                                    if (modulation_enabled) RefreshModulation(bChannel);
+                                }
+                                break;
                         case 6:
                                 if ( (hold_table[bChannel] & 6) == 6 )
                                     gbChanBendRange[bChannel] = data2 > 24 ? 24 : data2;
@@ -266,6 +263,9 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                                 break;
                         case 121:
                                 /* reset all controllers */
+                                {
+                                const bool had_modulation = modulation_enabled && mod_wheel[bChannel] != 0;
+                                mod_wheel[bChannel] = 0;
                                 if (hold_table[bChannel] & 1)
                                 {
                                     for (i = 0; i < NUM2VOICES; i++)
@@ -282,6 +282,8 @@ void  ESFMSynth::MidiMessage (uint32_t dwData)
                                 gbChanBendRange[bChannel] = 2;
                                 NATV_CalcNewVolume(bChannel);
                                 MidiPitchBend(bChannel, 0x2000);
+                                if (had_modulation) RefreshModulation(bChannel);
+                                }
                                 break;
                         case 123:
                         case 126:
@@ -324,6 +326,7 @@ void  ESFMSynth::fmreset()
     memset(program_table, 0, sizeof(program_table));
     memset(note_offs, 0, sizeof(note_offs));
     memset(gbVelLevel, 0, sizeof(gbVelLevel));
+    memset(mod_wheel, 0, sizeof(mod_wheel));
 	uint32_t i;
 
     for (i=0; i<16; i++) 
@@ -786,6 +789,7 @@ void  ESFMSynth::setup_voice(int voicenr, int offset, int bChannel, int bNote, i
     voice_table[voicenr].bNote = (uint8_t)bNote;
     voice_table[voicenr].flags1 = 1;
     voice_table[voicenr].bChannel = (uint8_t)bChannel;
+    voice_table[voicenr].start_sample = native_samples;
     
     gwTimer++;
 }

@@ -12,7 +12,8 @@
   `esfm/natv.cpp` retains the upstream copyright notice and has been adapted
   to class-owned state. Changes include complete reset, safe volume/bend
   table bounds, distinct allocation for required two-voice patches, and
-  updating existing notes when controllers are reset.
+  updating existing notes when controllers are reset, and optional CC1 pitch
+  vibrato modeled on Falcosoft OPL3EMU4V.
 * **ESS banks** `bnk_common.bin` and `bnk_NT4.bin`: reference files available from
   the same esfm-web commit, originally extracted from ESS drivers. ESS retains
   the rights to its bank data. The repository owner supplied these files in

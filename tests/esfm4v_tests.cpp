@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <cmath>
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 static void midi(esfm_context c, int status, int a, int b = 0) {
@@ -25,6 +26,137 @@ static std::vector<uint8_t> banks[2];
 static bool select_bank(esfm_context c, int bank) {
     return esfm_set_bank(c, bank) != 0;
 }
+
+// One sustained sine carrier isolates pitch from real banks' FM harmonics.
+static std::vector<uint8_t> sine_bank(bool fixed = false) {
+    std::vector<uint8_t> bank(548, 0);
+    bank[1] = 2; // Program 0 at offset 512.
+    bank[512] = fixed ? 0xf0 : 0;
+    for (int op = 0; op < 4; ++op) {
+        const int offset = 516 + op * 8;
+        bank[offset] = 0x21; // Sustain, multiplier 1, no hardware vibrato.
+        bank[offset + 1] = 63;
+        bank[offset + 2] = 0xf0;
+        bank[offset + 3] = 1; // Slow release, for tail-pitch checks.
+        bank[offset + 4] = fixed ? 0x41 : 0;
+        bank[offset + 5] = fixed ? 0x12 : 0;
+        bank[offset + 6] = 0x30;
+    }
+    bank[517] = 0;
+    bank[523] = 0xe0; // Only operator 0 contributes to output.
+    return bank;
+}
+static double pitch(const std::vector<int16_t> &sound, int begin, int frames) {
+    double first = 0, last = 0;
+    int crossings = 0;
+    for (int i = begin; i < begin + frames - 1; ++i) {
+        const int lo = sound[i * 2], hi = sound[i * 2 + 2];
+        if (lo < 0 && hi >= 0) {
+            last = i - double(lo) / (hi - lo);
+            if (!crossings++) first = last;
+        }
+    }
+    CHECK(crossings > 2);
+    return 49716.0 * (crossings - 1) / (last - first);
+}
+static void modulation_tests() {
+    esfm_context a = esfm_create_context(), b = esfm_create_context();
+    CHECK(a && b);
+    // CC1 is inaudible by default, including channel 16 and both ESS banks.
+    for (int bank = 0; bank < 2; ++bank) for (int channel : {0, 15}) {
+        select_bank(a, bank); select_bank(b, bank);
+        esfm_reset(a); esfm_reset(b);
+        midi(a, 0xb0 + channel, 1, 127);
+        midi(a, 0x90 + channel, 69, 100); midi(b, 0x90 + channel, 69, 100);
+        CHECK(render(a, 8000) == render(b, 8000));
+        // Enabling mid-note must pick up the remembered CC1 immediately.
+        esfm_enable_modulation(a, 1);
+        CHECK(render(a, 8000) != render(b, 8000));
+        esfm_enable_modulation(a, 0);
+    }
+    auto bank = sine_bank();
+    CHECK(esfm_load_bank(a, bank.data(), uint32_t(bank.size())));
+    CHECK(esfm_load_bank(b, bank.data(), uint32_t(bank.size())));
+    esfm_reset(a); esfm_reset(b);
+    esfm_enable_modulation(a, 1);
+    midi(a, 0x90, 69, 127); midi(b, 0x90, 69, 127);
+    // Enabled with CC1=0 must also retain the exact original audio.
+    const auto base = render(a, 8000);
+    CHECK(base == render(b, 8000));
+    const double center = pitch(base, 0, 8000);
+    CHECK(center > 430 && center < 445);
+    midi(a, 0xb0, 1, 127);
+    const auto modulated = render(a, 16000);
+    double lowest = 1e6, highest = 0;
+    for (int i = 0; i < 16000; i += 1000) {
+        const double hz = pitch(modulated, i, 1000);
+        lowest = std::min(lowest, hz); highest = std::max(highest, hz);
+    }
+    // About +/-50 cents at CC1=127; fixed 388 Hz control sampling is allowed.
+    CHECK(lowest < center * .98 && lowest > center * .965);
+    CHECK(highest > center * 1.02 && highest < center * 1.035);
+    CHECK(esfm_get_active_voices(a) == 1);
+    // CC1 on another channel must not change this voice.
+    midi(a, 0xb0, 1, 0);
+    midi(a, 0xbf, 1, 127);
+    CHECK(std::abs(pitch(render(a, 8000), 0, 8000) - center) < .15);
+    // Disabling or resetting controllers restores the original pitch mid-note.
+    midi(a, 0xb0, 1, 127); render(a, 2000);
+    esfm_enable_modulation(a, 0);
+    CHECK(std::abs(pitch(render(a, 8000), 0, 8000) - center) < .15);
+    esfm_enable_modulation(a, 1); render(a, 2000);
+    midi(a, 0xe0, 127, 127);
+    CHECK(pitch(render(a, 8000), 0, 8000) > center * 1.08);
+    midi(a, 0xb0, 121, 0);
+    CHECK(std::abs(pitch(render(a, 8000), 0, 8000) - center) < .15);
+    midi(a, 0xb0, 1, 127); render(a, 2000);
+    midi(a, 0x80, 69); midi(a, 0xb0, 1, 0);
+    CHECK(esfm_get_active_voices(a) == 0);
+    CHECK(std::abs(pitch(render(a, 8000), 0, 8000) - center) < .15);
+    // Fixed-frequency operators, including custom percussion, stay untouched.
+    bank = sine_bank(true);
+    CHECK(esfm_load_bank(a, bank.data(), uint32_t(bank.size())));
+    CHECK(esfm_load_bank(b, bank.data(), uint32_t(bank.size())));
+    esfm_reset(a); esfm_reset(b);
+    midi(a, 0xb0, 1, 127);
+    midi(a, 0x90, 69, 127); midi(b, 0x90, 69, 127);
+    CHECK(render(a, 16000) == render(b, 16000));
+    // Reset clears CC1 while retaining the option; bank/rate changes retain it.
+    for (int rate : {8000, 44100, 48000, 49716, 96000, 384000}) {
+        select_bank(a, 0); select_bank(b, 0);
+        esfm_reset(a); esfm_reset(b);
+        esfm_init(a, rate); esfm_init(b, rate);
+        esfm_enable_modulation(b, 1);
+        midi(a, 0xb0, 1, 127); midi(b, 0xb0, 1, 127);
+        select_bank(a, 1); select_bank(b, 1);
+        midi(a, 0x90, 69, 100); midi(b, 0x90, 69, 100);
+        const auto whole = render(a, 4096);
+        std::vector<int16_t> pieces;
+        for (int i = 0; i < 4096;) {
+            const int count = std::min(4096 - i, i % 137 + 1);
+            const auto part = render(b, count);
+            pieces.insert(pieces.end(), part.begin(), part.end()); i += count;
+        }
+        CHECK(whole == pieces);
+        esfm_enable_modulation(b, 0);
+        CHECK(render(a, 8000) != render(b, 8000));
+    }
+    // Exercise dense wheel/bend traffic, stealing, drums and both layers.
+    for (int stock = 0; stock < 2; ++stock) {
+        select_bank(a, stock); esfm_reset(a);
+        for (int ch = 0; ch < 16; ++ch) {
+            midi(a, 0xc0 + ch, 48); midi(a, 0x90 + ch, 60, 127);
+        }
+        for (int value = 0; value < 128; ++value) {
+            for (int ch = 0; ch < 16; ++ch) {
+                midi(a, 0xb0 + ch, 1, value); midi(a, 0xe0 + ch, value, value);
+            }
+            render(a, 128);
+        }
+        CHECK(esfm_get_active_voices(a) <= 18);
+    }
+    esfm_free_context(a); esfm_free_context(b);
+}
 int main(int argc, char **argv) {
     CHECK(argc == 2);
     const char *names[] = {"bnk_common.bin", "bnk_NT4.bin"};
@@ -34,7 +166,8 @@ int main(int argc, char **argv) {
         banks[i].assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
         CHECK(banks[i].size() >= 512);
     }
-    CHECK(esfm_get_version() == 0x10001);
+    CHECK(esfm_get_version() == 0x10002);
+    modulation_tests();
     esfm_context a = esfm_create_context(), b = esfm_create_context();
     CHECK(a && b);
     // A fresh context plays the embedded Common bank without any file load.

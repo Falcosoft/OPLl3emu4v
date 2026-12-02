@@ -49,6 +49,14 @@ ctest --test-dir build --output-on-failure
   memory-bank API for loading compatible custom instruments.
 * Original driver-style native register programming, velocity response,
   voice allocation, layered patches, sustain and pitch bend.
+* Optional CC1 software pitch vibrato via `esfm_enable_modulation(context, 1)`.
+  Disabled by default to retain the native ESS driver's controller behavior.
+  Matches OPL3EMU4V's approximately 6.2 Hz LFO and up to +/-50 cents at CC1=127,
+  while preserving operator tuning and excluding fixed-frequency operators.
+  Pitch updates run every 128 native samples (about 388 Hz), not per sample;
+  host render calls remain block-based and no render-time allocation is added.
+  Zero CC1 skips vibrato calculations. CC1 is remembered while disabled;
+  CC121 and MIDI resets clear its value but retain the enable preference.
 * Independent bank, MIDI, chip, volume and resampling state per context.
 * Chip rendering at 49716 Hz, with continuous linear resampling to host rates
   from 8000 through 384000 Hz. No allocation inside the audio renderer.
@@ -63,7 +71,7 @@ ctest --test-dir build --output-on-failure
 * The driver's bend lookup tables support 0..24 semitones; Data Entry values
   above 24 are limited to that range instead of reading outside the tables.
 
-`esfm/esfm4v.h` defines the cdecl API (version 1.0.1). Functions accepting a
+`esfm/esfm4v.h` defines the cdecl API (version 1.0.2). Functions accepting a
 context must be serialized by the caller for that context. Different contexts
 may render concurrently. ESFMu contains internal pointers, so contexts must
 never be copied as raw memory.
@@ -78,7 +86,8 @@ ESFMu sources are otherwise unmodified.
 Tests compare both embedded banks against their original binary files and
 exercise compatible custom-bank loading, all 128 melodic programs, drum notes,
 sustain, stealing, controller/bend limits, context isolation, malformed bank
-rejection, SysEx reset/volume, and exact equivalence between whole-buffer and
+rejection, SysEx reset/volume, optional vibrato depth, pitch restoration and
+fixed-frequency protection, and exact equivalence between whole-buffer and
 one-frame rendering at several rates. Hardware listening comparisons are
 still needed before claiming exact reproduction of any particular ESS driver.
 

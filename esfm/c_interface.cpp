@@ -4,7 +4,7 @@
 #include <cstring>
 
 extern "C" {
-uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010001; }
+uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010002; }
 esfm_context ESFM4V_CALL esfm_create_context() { return new(std::nothrow) ESFMSynth; }
 void ESFM4V_CALL esfm_free_context(esfm_context c) { delete static_cast<ESFMSynth *>(c); }
 void ESFM4V_CALL esfm_init(esfm_context c, int rate) { if (c) static_cast<ESFMSynth *>(c)->Init(rate); }
@@ -20,4 +20,5 @@ int ESFM4V_CALL esfm_set_bank(esfm_context c, int bank) { return c && static_cas
 int ESFM4V_CALL esfm_get_patch(esfm_context c, uint8_t ch) { return c ? static_cast<ESFMSynth *>(c)->GetPatch(ch) : -1; }
 int ESFM4V_CALL esfm_get_active_voices(esfm_context c) { return c ? static_cast<ESFMSynth *>(c)->GetActiveVoiceCount() : 0; }
 void ESFM4V_CALL esfm_set_gain(esfm_context c, float gain) { if (c) static_cast<ESFMSynth *>(c)->SetGain(gain); }
+void ESFM4V_CALL esfm_enable_modulation(esfm_context c, int enabled) { if (c) static_cast<ESFMSynth *>(c)->EnableModulation(enabled != 0); }
 }

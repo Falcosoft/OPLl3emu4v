@@ -19,6 +19,7 @@ public:
     int GetPatch(uint8_t channel) const;
     int GetActiveVoiceCount() const;
     void SetGain(float value);
+    void EnableModulation(bool enabled);
 
 private:
     ESFMSynth(const ESFMSynth &);
@@ -29,6 +30,7 @@ private:
         uint8_t bChannel, bNote, bVelocity;
         uint16_t detune[4];
         uint8_t bPatch, reg5[4], reg1[4];
+        uint64_t start_sample;
     };
     esfm_chip chip;
     uint8_t bank_data[65536];
@@ -44,8 +46,15 @@ private:
     int16_t previous[2], current[2];
     float gain;
     uint16_t master_volume;
+    bool modulation_enabled;
+    uint8_t mod_wheel[16];
+    uint64_t native_samples;
 
     void ResetChip();
+    double ModulationScale(const voiceStruct &voice) const;
+    void UpdateVoicePitch(int voice);
+    void RefreshModulation(uint8_t channel);
+    void UpdateModulation();
     uint16_t NATV_CalcBend(uint16_t detune, uint16_t bend, uint16_t range);
     uint8_t NATV_CalcVolume(uint8_t reg, uint8_t velocity, uint8_t channel);
     void NATV_CalcNewVolume(uint8_t channel);
