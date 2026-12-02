@@ -1,0 +1,6 @@
+/build*/
+*.wav
+__pycache__/
+
+# ESS driver banks are supplied separately, never embedded or redistributed.
+/esfm/banks/*.bin

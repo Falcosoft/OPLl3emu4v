@@ -1,68 +1,81 @@
-﻿OPL3 emulator library for OPL3 GM VSTi by Zoltan Bacsko (Falcosoft)
-version 2.1
+# ESFM GM VSTi synthesis library
 
+The `esfm-gm-vsti` branch builds **esfm4v.dll**, the separate native-ESFM MIDI
+backend for Falcosoft ESFM GM VSTi. The old OPL3 code remains under `src/` for
+reference and is not included in this build. Its documentation is in
+[README-OPL3.md](README-OPL3.md).
 
-based on
-OPL3 software synthesizer WinMM driver
-======================================
+## ESS banks
 
-Original code (C) 2011-2013 Alex Khokolov
-Additions (C) 2013 dj.tuBIG/MaliceX (http://www.codingchords.com)
-Customizations for VSTi (C) 2017 by Zoltan Bacsko (http://falcosoft.hu)
-Distributed under LGPL
+Supply `bnk_common.bin` and `bnk_NT4.bin` separately. The original files are in
+https://github.com/djtuBIG-MaliceX/esfm-web/tree/master/banks .
+For local tests, place them in `esfm/banks/` or set `ESFM_TEST_BANK_DIR` when
+configuring CMake. Test workflows fetch the pinned reference banks solely to
+validate playback; artifacts contain no ESS bank files or embedded bank bytes.
 
-License
--------
+## Building
 
-LGPL parts:
+With Visual Studio 2019 (16.11 or later) or 2022 and CMake installed:
 
-Copyright (C) 2003, 2004, 2005, 2011 Dean Beeler, Jerome Fisher
-Copyright (C) 2011, 2012 Dean Beeler, Jerome Fisher, Sergey V. Mikayev
-Copyright (C) 2002-2013  The DOSBox Team
+```bat
+cmake -S . -B build32 -G "Visual Studio 16 2019" -A Win32
+cmake --build build32 --config Release
+ctest --test-dir build32 -C Release --output-on-failure
+cmake -S . -B build64 -G "Visual Studio 16 2019" -A x64
+cmake --build build64 --config Release
+ctest --test-dir build64 -C Release --output-on-failure
+```
 
-This library is free software; you can redistribute it and/or
-modify it under the terms of the GNU Lesser General Public
-License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
+Use the Visual Studio 17 2022 generator if building with VS2022. The DLL uses
+the static MSVC runtime. No AVX requirement is introduced. Copy the matching
+`build32/Release/esfm4v.dll` or `build64/Release/esfm4v.dll` beside ESFMVsti.dll.
+GitHub Actions also builds and tests both architectures and uploads the DLLs.
 
-This library is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-Lesser General Public License for more details.
+Portable build/test on Linux:
 
-You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
-MS-LPL parts:
+## Behavior
 
-Copyright (c) 1996-2000 Microsoft Corporation.
+* Sixteen MIDI channels, GM percussion on channel 10.
+* ESS Common and NT4 driver banks loaded through the memory-bank API.
+  Bank files/data are not embedded or redistributed in this repository or DLL.
+* Original driver-style native register programming, velocity response,
+  voice allocation, layered patches, sustain and pitch bend.
+* Independent bank, MIDI, chip, volume and resampling state per context.
+* Chip rendering at 49716 Hz, with continuous linear resampling to host rates
+  from 8000 through 384000 Hz. No allocation inside the audio renderer.
+* Bank changes silence current voices and retain channel programs/controllers.
+  Sample-rate changes retain both voices and MIDI state.
+* Hard reset clears programs/controllers/voices and restores GM master volume.
+  Plugin gain is separate and is retained.
+* GM/GM2, GS/SC-88 and XG resets are accepted; all use the ESS GM mapping.
+  This is not a full GS/XG/GM2 implementation. Unsupported controllers and
+  SysEx are ignored, as appropriate for this driver-style GM backend.
+* Universal master volume uses all 14 bits, independently of plugin gain.
+* The driver's bend lookup tables support 0..24 semitones; Data Entry values
+  above 24 are limited to that range instead of reading outside the tables.
 
-Microsoft Limited Public License
+`esfm/esfm4v.h` defines the cdecl API (version 1.0). Functions accepting a
+context must be serialized by the caller for that context. Different contexts
+may render concurrently. ESFMu contains internal pointers, so contexts must
+never be copied as raw memory.
 
-This license governs use of code marked as “sample” or “example” available on this web site without a license agreement, as provided under the section above titled “NOTICE SPECIFIC TO SOFTWARE AVAILABLE ON THIS WEB SITE.” If you use such code (the “software”), you accept this license. If you do not accept the license, do not use the software.
-1.Definitions
+## Reference and scope
 
-  The terms “reproduce,” “reproduction,” “derivative works,” and “distribution” have the same meaning here as under U.S. copyright law.
+ESFMu uses the same default clipping revision as esfm-web. The optional
+later-chip overflow mode in this ESFMu revision maps normal negative samples
+to positive clipping, so it is deliberately not selected here. The original
+ESFMu sources are otherwise unmodified.
 
-  A “contribution” is the original software, or any additions or changes to the software.
+Tests exercise all 128 melodic programs in both banks, drum-note handling,
+sustain, stealing, controller/bend limits, context isolation, malformed bank
+rejection, SysEx reset/volume, and exact equivalence between whole-buffer and
+one-frame rendering at several rates. Hardware listening comparisons are
+still needed before claiming exact reproduction of any particular ESS driver.
 
-  A “contributor” is any person that distributes its contribution under this license.
-
-  “Licensed patents” are a contributor’s patent claims that read directly on its contribution.
-  
-2.Grant of Rights
-
-  A.Copyright Grant - Subject to the terms of this license, including the license conditions and limitations in section 3, each contributor grants you a non-exclusive, worldwide, royalty-free copyright license to reproduce its contribution, prepare derivative works of its contribution, and distribute its contribution or any derivative works that you create.
-  
-  B.Patent Grant - Subject to the terms of this license, including the license conditions and limitations in section 3, each contributor grants you a non-exclusive, worldwide, royalty-free license under its licensed patents to make, have made, use, sell, offer for sale, import, and/or otherwise dispose of its contribution in the software or derivative works of the contribution in the software.
-
-3.Conditions and Limitations 
-  
-  A.No Trademark License- This license does not grant you rights to use any contributors’ name, logo, or trademarks.
-  B.If you bring a patent claim against any contributor over patents that you claim are infringed by the software, your patent license from such contributor to the software ends automatically.
-  C.If you distribute any portion of the software, you must retain all copyright, patent, trademark, and attribution notices that are present in the software.
-  D.If you distribute any portion of the software in source code form, you may do so only under this license by including a complete copy of this license with your distribution.  If you distribute any portion of the software in compiled or object code form, you may only do so under a license that complies with this license.
-  E.The software is licensed “as-is.” You bear the risk of using it. The contributors give no express warranties, guarantees or conditions.  You may have additional consumer rights under your local laws which this license cannot change. To the extent permitted under your local laws, the contributors exclude the implied warranties of merchantability, fitness for a particular purpose and non-infringement.
-  F.Platform Limitation - The licenses granted in sections 2(A) and 2(B) extend only to the software or derivative works that you create that run on a Microsoft Windows operating system product.
-  
+See [THIRD_PARTY.md](THIRD_PARTY.md) for source provenance and notices.
