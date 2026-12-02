@@ -14,7 +14,7 @@ devenv esfm4v_vs2005.sln /Build "Release|x64"
 
 The DLLs appear in `vs2005\Win32\Release` and `vs2005\x64\Release` respectively.
 Copy the one matching your ESFMVsti.dll beside the plugin. The exported cdecl
-API is the same as the CMake build (1.0.2); no plugin source change is needed.
+API is the same as the CMake build (1.0.3); no plugin source change is needed.
 Both release and debug builds link the CRT statically (/MT and /MTd).
 
 ## Compatibility choices

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(esfm4v VERSION 1.0.2 LANGUAGES C CXX)
+project(esfm4v VERSION 1.0.3 LANGUAGES C CXX)
 if(MSVC)
   # Standalone deployment, without a separate Visual C++ runtime install.
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

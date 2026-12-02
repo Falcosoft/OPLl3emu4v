@@ -16,6 +16,8 @@
   table bounds, distinct allocation for required two-voice patches, and
   updating existing notes when controllers are reset, and optional CC1 pitch
   vibrato modeled on Falcosoft OPL3EMU4V.
+  Operator fine tuning restores the signed-byte read in leecher1337's original
+  `src/essplaymid/NATV.C`; esfm-web's unsigned read caused excessive detuning.
 * **ESS banks** `bnk_common.bin` and `bnk_NT4.bin`: reference files available from
   the same esfm-web commit, originally extracted from ESS drivers. ESS retains
   the rights to its bank data. The repository owner supplied these files in

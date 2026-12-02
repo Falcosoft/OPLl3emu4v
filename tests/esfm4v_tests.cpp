@@ -59,6 +59,37 @@ static double pitch(const std::vector<int16_t> &sound, int begin, int frames) {
     CHECK(crossings > 2);
     return 49716.0 * (crossings - 1) / (last - first);
 }
+static void fine_tuning_tests() {
+    // Original NATV.C uses a signed char for fine detune. Compare its expected
+    // FNUM/block with a fixed-frequency carrier, independently of our decoder.
+    const struct { int note; uint8_t fine; uint16_t fnum; uint8_t block; } cases[] = {
+        {60, 0x00, 686, 3}, {60, 0x40, 689, 3}, {60, 0xf0, 685, 3},
+        {60, 0xc0, 683, 3}, {60, 0x80, 680, 3},
+        {69, 0x00, 577, 4}, {69, 0x40, 578, 4}, {69, 0x7c, 580, 4},
+        {69, 0xf0, 576, 4}, {69, 0xc0, 575, 4}, {69, 0x80, 573, 4},
+        {69, 0xfc, 576, 4}
+    };
+    esfm_context a = esfm_create_context(), b = esfm_create_context();
+    CHECK(a && b);
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        auto tuned = sine_bank(), fixed = sine_bank();
+        tuned[520] = cases[i].fine;
+        fixed[512] = 0x10; // Fixed frequency for the audible carrier only.
+        fixed[520] = uint8_t(cases[i].fnum);
+        fixed[521] = uint8_t((cases[i].fnum >> 8) | (cases[i].block << 2));
+        CHECK(esfm_load_bank(a, tuned.data(), uint32_t(tuned.size())));
+        CHECK(esfm_load_bank(b, fixed.data(), uint32_t(fixed.size())));
+        esfm_reset(a); esfm_reset(b);
+        midi(a, 0x90, cases[i].note, 127); midi(b, 0x90, cases[i].note, 127);
+        const auto actual = render(a, 8192), expected = render(b, 8192);
+        if (actual != expected) std::fprintf(stderr, "Fine tuning case %u: note %d, byte %02x\n", i, cases[i].note, cases[i].fine);
+        CHECK(actual == expected);
+        // A center pitch-bend refresh must preserve the corrected cached pitch.
+        midi(a, 0xe0, 0, 64); midi(b, 0xe0, 0, 64);
+        CHECK(render(a, 8192) == render(b, 8192));
+    }
+    esfm_free_context(a); esfm_free_context(b);
+}
 static void modulation_tests() {
     esfm_context a = esfm_create_context(), b = esfm_create_context();
     CHECK(a && b);
@@ -166,7 +197,8 @@ int main(int argc, char **argv) {
         banks[i].assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
         CHECK(banks[i].size() >= 512);
     }
-    CHECK(esfm_get_version() == 0x10002);
+    CHECK(esfm_get_version() == 0x10003);
+    fine_tuning_tests();
     modulation_tests();
     esfm_context a = esfm_create_context(), b = esfm_create_context();
     CHECK(a && b);

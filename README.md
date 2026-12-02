@@ -70,6 +70,9 @@ ctest --test-dir build --output-on-failure
   memory-bank API for loading compatible custom instruments.
 * Original driver-style native register programming, velocity response,
   voice allocation, layered patches, sustain and pitch bend.
+* Signed operator fine tuning follows the original NATV.C driver reconstruction.
+  Version 1.0.3 fixes an inherited esfm-web unsigned-byte conversion that caused
+  excessive detuning/beating in instruments including GM piano 0, even at CC1=0.
 * Optional CC1 software pitch vibrato via `esfm_enable_modulation(context, 1)`.
   Disabled by default to retain the native ESS driver's controller behavior.
   Matches OPL3EMU4V's approximately 6.2 Hz LFO and up to +/-50 cents at CC1=127,
@@ -92,7 +95,7 @@ ctest --test-dir build --output-on-failure
 * The driver's bend lookup tables support 0..24 semitones; Data Entry values
   above 24 are limited to that range instead of reading outside the tables.
 
-`esfm/esfm4v.h` defines the cdecl API (version 1.0.2). Functions accepting a
+`esfm/esfm4v.h` defines the cdecl API (version 1.0.3). Functions accepting a
 context must be serialized by the caller for that context. Different contexts
 may render concurrently. ESFMu contains internal pointers, so contexts must
 never be copied as raw memory.

@@ -749,7 +749,10 @@ void  ESFMSynth::setup_operator(
     }
     else
     {
-        detune = ((int)*((uint8_t*)&gBankMem[offset + 4])) & (~3);
+        // The original NATV.C reads a signed char here. esfm-web changed it
+        // to uint8_t, turning negative tuning (e.g. F0 = -16) into +240 and
+        // causing excessive beating in layered patches such as GM piano 0.
+        detune = ((int)(int8_t)gBankMem[offset + 4]) & (~3);
         if (detune)
         {
             detune = ((detune >> 2) * td_adjust_setup_operator[notemod12]) >> 8;
