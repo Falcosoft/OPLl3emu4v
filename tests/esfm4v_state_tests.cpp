@@ -7,6 +7,35 @@
 
 // Test-only friend access; no additional C API/DLL exports are needed.
 struct ESFMTestAccess {
+    static void key_edges() {
+        // Every native key register (including both halves of voices 16/17)
+        // and every OPL3-compatible channel must preserve both edge orders.
+        for (int native = 0; native < 2; ++native) {
+            for (int key = 0; key < (native ? 20 : 18); ++key) {
+                esfm_chip chip;
+                ESFM_init(&chip);
+                ESFM_write_port(&chip, 2, 5);
+                ESFM_write_port(&chip, 3, native ? 0x80 : 1);
+                const unsigned reg = native ? 0x240 + key : 0xb0 + key % 9 + (key / 9) * 0x100;
+                const unsigned on = native ? 1 : 0x20;
+                // An immediate on/off must reach the chip in separate cycles.
+                ESFM_write_reg_buffered_fast(&chip, reg, on);
+                ESFM_write_reg_buffered_fast(&chip, reg, 0);
+                int16_t out[2];
+                ESFM_generate(&chip, out);
+                CHECK(native ? (ESFM_readback_reg(&chip, reg) & 1) != 0 : chip.channels[key].key_on);
+                ESFM_generate(&chip, out);
+                CHECK(native ? (ESFM_readback_reg(&chip, reg) & 1) == 0 : !chip.channels[key].key_on);
+                // Retain the existing off/on retrigger protection as well.
+                ESFM_write_reg_buffered_fast(&chip, reg, 0);
+                ESFM_write_reg_buffered_fast(&chip, reg, on);
+                ESFM_generate(&chip, out);
+                CHECK(native ? (ESFM_readback_reg(&chip, reg) & 1) == 0 : !chip.channels[key].key_on);
+                ESFM_generate(&chip, out);
+                CHECK(native ? (ESFM_readback_reg(&chip, reg) & 1) != 0 : chip.channels[key].key_on);
+            }
+        }
+    }
     static void rollover() {
         ESFMSynth s;
         for (int i = 0; i < 16; ++i) {
@@ -67,7 +96,8 @@ struct ESFMTestAccess {
 };
 
 int main() {
+    ESFMTestAccess::key_edges();
     ESFMTestAccess::rollover();
     ESFMTestAccess::wide_bends();
-    std::puts("ESFM: NT4-style rollover and all 128 bend sensitivities passed.");
+    std::puts("ESFM: key edges, NT4-style rollover and all 128 bend sensitivities passed.");
 }

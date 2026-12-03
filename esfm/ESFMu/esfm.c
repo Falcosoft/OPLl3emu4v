@@ -2246,6 +2246,7 @@ ESFM_update_write_buffer(esfm_chip *chip)
 {
 	esfm_write_buf *write_buf;
 	bool note_off_written[20];
+	bool note_on_written[20];
 	bool bassdrum_written = false;
 	int i;
 
@@ -2260,6 +2261,7 @@ ESFM_update_write_buffer(esfm_chip *chip)
 	for (i = 0; i < 20; i++)
 	{
 		note_off_written[i] = false;
+		note_on_written[i] = false;
 	}
 	while((write_buf = &chip->write_buf[chip->write_buf_start]),
 		write_buf->valid && write_buf->timestamp <= chip->write_buf_timestamp)
@@ -2272,7 +2274,13 @@ ESFM_update_write_buffer(esfm_chip *chip)
 				|| (!chip->native_mode && (write_buf->data & 0x20) == 0)
 			)
 			{
-				// this is a note off command; note down that we got note off for this channel
+				/* A same-cycle on/off pair would otherwise disappear before the
+				 * envelope sees key-on (e.g. zero-tick drums in BOSTON.MID).
+				 * Preserve both key edges, with one chip cycle between them. */
+				if (note_on_written[is_which_note_on_reg])
+				{
+					break;
+				}
 				note_off_written[is_which_note_on_reg] = true;
 			}
 			else
@@ -2284,6 +2292,7 @@ ESFM_update_write_buffer(esfm_chip *chip)
 					// rest of the buffer to the next cycle
 					break;
 				}
+				note_on_written[is_which_note_on_reg] = true;
 			}
 		}
 		if ((chip->native_mode && write_buf->address == 0x4bd)

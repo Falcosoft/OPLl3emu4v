@@ -90,6 +90,11 @@ ctest --test-dir build --output-on-failure
   Zero CC1 skips vibrato calculations. CC1 is remembered while disabled;
   CC121 and MIDI resets clear its value but retain the enable preference.
 * Independent bank, MIDI, chip, volume and resampling state per context.
+* Version 1.0.5 preserves fast-buffered key-on and key-off edges that arrive
+  before the next chip sample. This fixes silent zero-tick drum hits, such as
+  those in BOSTON.MID, without ignoring Note Off or extending all drum notes.
+  Opposite key writes to the same register are separated by one native chip
+  cycle (about 20 microseconds); ordinary block rendering is unchanged.
 * Chip rendering at 49716 Hz, with continuous linear resampling to host rates
   from 8000 through 384000 Hz. No allocation inside the audio renderer.
 * Bank changes silence current voices and retain channel programs/controllers.
@@ -112,7 +117,7 @@ ctest --test-dir build --output-on-failure
   Increment/Decrement and other RPN behaviors retain the existing limitations.
   Range changes retain the driver's deferred pitch-refresh behavior.
 
-`esfm/esfm4v.h` defines the cdecl API (version 1.0.4). Functions accepting a
+`esfm/esfm4v.h` defines the cdecl API (version 1.0.5). Functions accepting a
 context must be serialized by the caller for that context. Different contexts
 may render concurrently. ESFMu contains internal pointers, so contexts must
 never be copied as raw memory.

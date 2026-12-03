@@ -286,6 +286,51 @@ static void drum_channel_tests() {
     }
     esfm_free_context(a); esfm_free_context(b);
 }
+// BOSTON.MID sends Note On and velocity-zero Note On at the same tick for
+// almost every drum. A fast buffered key-on must reach an envelope cycle
+// before the following key-off, just as when one native sample separates them.
+static void zero_length_note_tests() {
+    const int notes[] = {35, 40, 42, 44, 45, 46, 49, 57, 59, 69, 81};
+    esfm_context a = esfm_create_context(), b = esfm_create_context();
+    CHECK(a && b);
+    for (int bank = 0; bank < 2; ++bank) {
+        for (int off = 0; off < 2; ++off) {
+            for (unsigned n = 0; n < sizeof(notes) / sizeof(notes[0]); ++n) {
+                CHECK(select_bank(a, bank) && select_bank(b, bank));
+                midi(a, 0x99, notes[n], 127);
+                midi(a, off ? 0x89 : 0x99, notes[n], 0);
+                midi(b, 0x99, notes[n], 127);
+                auto expected = render(b, 1);
+                midi(b, off ? 0x89 : 0x99, notes[n], 0);
+                const auto tail = render(b, 8191);
+                expected.insert(expected.end(), tail.begin(), tail.end());
+                const auto actual = render(a, 8192);
+                CHECK(audible(actual));
+                CHECK(actual == expected);
+                CHECK(esfm_get_active_voices(a) == 0);
+            }
+        }
+        // Sample-rate conversion and render fragmentation must not lose hits.
+        const int rates[] = {44100, 96000};
+        for (unsigned r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
+            const int rate = rates[r];
+            esfm_init(a, rate); esfm_init(b, rate);
+            CHECK(select_bank(a, bank) && select_bank(b, bank));
+            midi(a, 0x99, 35, 127); midi(a, 0x99, 35, 0);
+            midi(b, 0x99, 35, 127); midi(b, 0x99, 35, 0);
+            const auto actual = render(a, 2048);
+            std::vector<int16_t> fragmented;
+            for (int i = 0; i < 2048; ++i) {
+                const auto frame = render(b, 1);
+                fragmented.insert(fragmented.end(), frame.begin(), frame.end());
+            }
+            CHECK(audible(actual) && actual == fragmented);
+        }
+        esfm_init(a, 49716); esfm_init(b, 49716);
+    }
+    esfm_free_context(a); esfm_free_context(b);
+}
+
 int main(int argc, char **argv) {
     CHECK(argc == 2);
     const char *names[] = {"bnk_common.bin", "bnk_NT4.bin"};
@@ -295,11 +340,12 @@ int main(int argc, char **argv) {
         banks[i].assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
         CHECK(banks[i].size() >= 512);
     }
-    CHECK(esfm_get_version() == 0x10004);
+    CHECK(esfm_get_version() == 0x10005);
     fine_tuning_tests();
     modulation_tests();
     sound_off_tests();
     drum_channel_tests();
+    zero_length_note_tests();
     esfm_context a = esfm_create_context(), b = esfm_create_context();
     CHECK(a && b);
     // A fresh context plays the embedded Common bank without any file load.
