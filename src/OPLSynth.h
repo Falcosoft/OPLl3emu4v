@@ -183,6 +183,37 @@ private:
   void ResetESFMu();
   void RestoreRegisters();
   patchStruct *glpPatch;
+  int selectedBank; // Legacy banks 0..2, Voyetra factory 3, uploaded 4, Custom 5.
+  bool sapiReady, sapiUploaded;
+  BYTE sapiBank[128][76]; // Per-context, canonical decoded download records.
+  struct SapiVoice {
+    noteStruct patch;
+    BYTE packed[26];
+    DWORD group;
+    signed char detune;
+    BYTE pitchNote, gate;
+    BYTE mode, flags;
+    WORD phase, speed;
+    short depth;
+  } sapiVoice[NUM2VOICES];
+  DWORD sapiNextGroup;
+  int sapiControlLeft;
+  BYTE sapiRhythmBits, sapiRhythmPending, sapiRhythmRelease;
+  int sapiRhythmDelay;
+  BYTE sapiDrumChannel[5], sapiDrumVelocity[5], sapiDrumKey[5];
+  bool IsSapi() const { return selectedBank == 3 || selectedBank == 4; }
+  static void DecodeSapi(const BYTE *raw, BYTE *packed);
+  void SapiNote(BYTE note, BYTE channel, BYTE velocity, bool on);
+  void SapiStart(BYTE note, BYTE channel, BYTE velocity, const BYTE *packed, int layer, DWORD group);
+  void SapiRelease(int voice, bool hard);
+  void SapiSilence();
+  void SapiPitch(int voice);
+  void SapiVolume(BYTE channel);
+  void SapiRhythmVolume(int drum);
+  void SapiSetupRhythm();
+  void SapiRender(short *out, int frames);
+  bool SapiUpload(const BYTE *data, DWORD length);
+
 
   // midi stuff
   voiceStruct m_Voice[NUM2VOICES];  /* info on what voice is where */
@@ -256,9 +287,11 @@ public:
   int  GetActiveVoiceCount(void);
   void SetVolume(WORD volume_atten);
   BYTE GetPatch(BYTE channel);
-  void UseNukedOPL3(bool value);
   bool SetEmulator(int value);
   int GetEmulator() const { return emulator; }
+  int GetBank() const { return selectedBank; }
+  int GetSapiBank(BYTE *data, int length) const;
+  bool SetSapiBank(const BYTE *data, int length);
 
 };
 #endif

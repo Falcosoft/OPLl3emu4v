@@ -43,11 +43,16 @@ OPL3EMU_EXPORT void opl3emu_setvolume(opl3emu_context context, WORD volume_atten
 
 OPL3EMU_EXPORT BYTE opl3emu_getpatch(opl3emu_context context, BYTE channel);
 
-OPL3EMU_EXPORT void opl3emu_usenukedopl3(opl3emu_context context, bool value);
 
 /* 0 = DOSBox OPL3, 1 = Nuked OPL3, 2 = ESFMu OPL3. Invalid IDs are rejected. */
 OPL3EMU_EXPORT int opl3emu_setemulator(opl3emu_context context, int emulator);
 OPL3EMU_EXPORT int opl3emu_getemulator(opl3emu_context context);
+OPL3EMU_EXPORT int opl3emu_getbank(opl3emu_context context);
+/* Query/copy a private uploaded bank (9728 bytes), or 0 if no upload exists. */
+OPL3EMU_EXPORT int opl3emu_get_sapibank(opl3emu_context context, BYTE *data, int length);
+/* NULL/0 resets the uploaded bank to factory data without selecting it. */
+OPL3EMU_EXPORT int opl3emu_set_sapibank(opl3emu_context context, const BYTE *data, int length);
+
 
 
 #ifdef __cplusplus

@@ -13,3 +13,24 @@ native ESS MIDI driver or its instrument banks.
 ESFMu's LGPL-2.1-or-later license and original contributor acknowledgements are
 preserved in that directory. The pre-existing DOSBox, Nuked OPL3, Microsoft
 MIDI driver and patch sources retain their existing license notices.
+
+## Voyetra Super SAPI data
+
+The new SuperSapi.cpp is a local implementation of bank decoding and playback.
+SuperSapiData.h contains instrument data from the user-supplied SAPI!OPL.DRV
+(Voyetra Super Sapi FM driver), SHA256:
+`62eff983214ff24aba5107232073114a4731ff37fb62bb685b7a12143a56fc69`.
+Credit for the original driver/bank belongs to Voyetra; the supplied archive
+does not identify the individual instrument designers. This bank data is not
+represented as ESFMu-authored or as covered by ESFMu's LGPL license.
+
+The decoded OPL34OP.MID melodic records, converted using the driver's own
+CS:1C56 conversion and DS:2080/208E/209C tables, match all 128 packed 26-byte
+records at driver file offset 0x3E4C (3328 bytes). The table SHA256 is
+`32cbe88e82bae1cf25673b76fccaeb9d9e380a3076fa175fea7e027010be6380`.
+The canonical 76-byte records retain the original names and modulation fields.
+Percussion patches, pitch/mapping tables, six shared rhythm-operator settings
+and the software-LFO rate table are from the same supplied driver's data segment.
+The driver requests its periodic 10 ms multimedia timer at CS:0646.
+
+The original driver executable and MIDI files are not included in this repository.

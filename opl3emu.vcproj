@@ -424,6 +424,7 @@
 				RelativePath=".\src\opl3.cpp"
 				>
 			</File>
+			<File RelativePath=".\src\SuperSapi.cpp" />
 			<File
 				RelativePath=".\src\OPLSynth.cpp"
 				>
@@ -450,6 +451,7 @@
 				RelativePath=".\src\opl3.h"
 				>
 			</File>
+			<File RelativePath=".\src\SuperSapiData.h" />
 			<File
 				RelativePath=".\src\OPLSynth.h"
 				>

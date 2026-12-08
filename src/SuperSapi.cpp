@@ -1,0 +1,268 @@
+// Voyetra Super SAPI bank support for the OPL3 MIDI wrapper.
+// Local implementation based on inspection of the supplied Windows driver.
+#include <math.h>
+#include "OPLSynth.h"
+#include "SuperSapiData.h"
+
+void OPLSynth::DecodeSapi(const BYTE *raw, BYTE *packed) {
+    static const BYTE offset[14] = {1,0,4,2,3,0,2,3,1,0,0,0,4,4};
+    static const BYTE shift[14] = {6,0,1,4,4,5,0,0,0,7,6,4,0,5};
+    static const BYTE mask[14] = {3,15,7,15,15,1,15,15,63,1,1,1,1,7};
+    static const BYTE start[4] = {0,5,11,16};
+    memset(packed, 0, 26);
+    for (int op = 0; op < 4; ++op)
+        for (int f = 0; f < 14; ++f)
+            packed[start[op]+offset[f]] |= (raw[op*14+f]&mask[f]) << shift[f];
+    packed[10] = raw[26]; packed[21] = raw[54];
+    memcpy(packed+22, raw+72, 4);
+}
+
+int OPLSynth::GetSapiBank(BYTE *data, int length) const {
+    if (!sapiUploaded) return 0;
+    if (data && length >= (int)sizeof(sapiBank)) memcpy(data, sapiBank, sizeof(sapiBank));
+    return sizeof(sapiBank);
+}
+bool OPLSynth::SetSapiBank(const BYTE *data, int length) {
+    if (!data && length == 0) {
+        memcpy(sapiBank, SapiFactory, sizeof(sapiBank)); sapiUploaded = false; return true;
+    }
+    if (!data || length != sizeof(sapiBank)) return false;
+    memcpy(sapiBank, data, sizeof(sapiBank)); sapiUploaded = true; return true;
+}
+bool OPLSynth::SapiUpload(const BYTE *data, DWORD length) {
+    // F0 03 30 01 09 program <76 high/low-nibble byte pairs> F7.
+    // Validate the entire packet before changing any instrument or bank selection.
+    static const BYTE header[5] = {0xf0,3,0x30,1,9};
+    if (length != 159 || memcmp(data,header,5) || data[158] != 0xf7 || data[5] >= 128) return false;
+    BYTE raw[76];
+    for (int i = 0; i < 76; ++i) {
+        if (data[6+i*2] > 15 || data[7+i*2] > 15) return false;
+        raw[i] = (data[6+i*2]<<4)|data[7+i*2];
+    }
+    memcpy(sapiBank[data[5]], raw, sizeof(raw)); sapiUploaded = true;
+    if (selectedBank != 4) SetBank(4);
+    return true;
+}
+void OPLSynth::SapiRelease(int v, bool hard) {
+    if (v < 0 || v >= NUM2VOICES) return;
+    int reg = v < 9 ? v : v+0x100-9;
+    Write(AD_BLOCK+reg, m_Voice[v].bBlock[0]&31);
+    m_Voice[v].bOn = m_Voice[v].bSusHeld = 0;
+    m_Voice[v].bBlock[0] &= 31;
+    if (hard) {
+        for (int op = 0; op < 2; ++op) Write(AD_LEVEL+gw2OpOffset[v][op],63);
+        memset(&m_Voice[v],0,sizeof(m_Voice[v])); m_Voice[v].bChannel = 0xff;
+        sapiVoice[v].group = 0;
+    }
+}
+void OPLSynth::SapiSilence() {
+    for (int v = 0; v < NUM2VOICES; ++v) if (v < 6 || v > 8) SapiRelease(v,true);
+    sapiRhythmBits = sapiRhythmPending = sapiRhythmRelease = 0; sapiRhythmDelay = 0;
+    memset(sapiDrumVelocity,0,sizeof(sapiDrumVelocity));
+    Write(AD_DRUM,0xe0);
+}
+void OPLSynth::SapiSetupRhythm() {
+    // The original Super SAPI bank uses OPL rhythm channels 6/7/8 for its
+    // bass drum, snare and cymbals, and melodic patches for the other GM drums.
+    static const BYTE slot[6] = {0x15,0x11,0x12,0x10,0x13,0x14};
+    static const WORD reg[4] = {0x20,0x40,0x60,0x80};
+    sapiRhythmBits = sapiRhythmPending = sapiRhythmRelease = 0; sapiRhythmDelay = 0;
+    memset(sapiDrumVelocity,0,sizeof(sapiDrumVelocity));
+    Write(AD_DRUM,0xe0);
+    for (int op = 0; op < 6; ++op) {
+        for (int f = 0; f < 4; ++f) Write(reg[f]+slot[op],SapiRhythmOperators[op][f]);
+        Write(AD_WAVE+slot[op],SapiRhythmOperators[op][4]>>5);
+    }
+    Write(AD_FEEDBACK+6,((SapiRhythmOperators[3][4]^1)&15)|0x30);
+    Write(AD_FEEDBACK+7,0x30); Write(AD_FEEDBACK+8,0x30);
+    const int note[3] = {48,31,24};
+    for (int c = 0; c < 3; ++c) {
+        WORD f = MIDINote2FNum(note[c],9,0);
+        Write(AD_FNUMBER+6+c,f&255); Write(AD_BLOCK+6+c,f>>8);
+    }
+}
+void OPLSynth::SapiRhythmVolume(int drum) {
+    static const BYTE op[5] = {4,5,2,0,1};
+    static const BYTE slot[5] = {0x13,0x14,0x12,0x15,0x11};
+    BYTE channel = sapiDrumChannel[drum]; if (channel >= 16) return;
+    int amplitude = sapiDrumVelocity[drum]*m_curVol[channel]*m_iExpThres[channel]/(127*127);
+    int orig = SapiRhythmOperators[op[drum]][1];
+    int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
+    if (attenuation > 63) attenuation = 63;
+    Write(AD_LEVEL+slot[drum],(orig&192)|attenuation);
+}
+void OPLSynth::SapiVolume(BYTE channel) {
+    for (int v = 0; v < NUM2VOICES; ++v) {
+        if (!sapiVoice[v].group || m_Voice[v].bChannel >= 16 ||
+            (channel != 0xff && m_Voice[v].bChannel != channel)) continue;
+        const SapiVoice &sv = sapiVoice[v]; BYTE ch = m_Voice[v].bChannel;
+        for (int op = 0; op < 2; ++op) {
+            int amplitude = m_Voice[v].bVelocity;
+            // Driver flags allow either operator to ignore note velocity.
+            if (sv.packed[op*5+4] & (op ? 2 : 4)) amplitude = 127;
+            amplitude = amplitude*m_curVol[ch]*m_iExpThres[ch]/(127*127);
+            int orig = sv.patch.op[op].bAt40;
+            int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
+            if (attenuation > 63) attenuation = 63;
+            Write(AD_LEVEL+gw2OpOffset[v][op],(orig&192)|attenuation);
+        }
+        Write(AD_FEEDBACK+(v<9?v:v+0x100-9),sv.patch.bAtC0[0]&CalcStereoMask(ch));
+    }
+    for (int d = 0; d < 5; ++d)
+        if (sapiDrumVelocity[d] && (channel == 0xff || sapiDrumChannel[d] == channel)) SapiRhythmVolume(d);
+}
+void OPLSynth::SapiPitch(int v) {
+    if (!sapiVoice[v].group || m_Voice[v].bChannel >= 16) return;
+    SapiVoice &sv = sapiVoice[v];
+    int wave = (short)sv.phase;
+    switch (sv.flags&6) {
+    case 0:
+        if (sv.mode&2) { wave = (short)(sv.phase+0x4000); if (wave < 0) wave = ~wave; wave -= 0x4000; }
+        else if (wave < 0) wave = ~wave;
+        break;
+    case 2: wave = (unsigned short)(-wave); wave >>= 1; break;
+    case 4: wave = sv.phase>>1; break;
+    case 6: wave = ((-wave)&0x8000)-1; break;
+    }
+    if (sv.flags&1) wave = -wave;
+    BYTE ch = m_Voice[v].bChannel;
+    double note = sv.pitchNote + sv.detune/25.0 + wave*(double)sv.depth/(16.0*8192.0*25.0);
+    // Keep the existing optional MIDI modulation behavior, evaluated at the control rate.
+    long wheel = (long)floor(0.5 + m_bModWheel[ch]*32*sin(LFOConst*m_dwCurSample));
+    if (note < 0) note = 0; if (note > 127) note = 127;
+    WORD f = MIDINote2FNum(note,ch,wheel);
+    BYTE block = (f>>8) | (((m_Voice[v].bOn || m_Voice[v].bSusHeld) && sv.gate) ? 0x20 : 0);
+    int reg = v<9?v:v+0x100-9;
+    if (registerShadow[AD_FNUMBER+reg] != (BYTE)f) Write(AD_FNUMBER+reg,(BYTE)f);
+    if (registerShadow[AD_BLOCK+reg] != block) Write(AD_BLOCK+reg,block);
+    m_Voice[v].bBlock[0] = block;
+}
+void OPLSynth::SapiStart(BYTE note, BYTE channel, BYTE velocity, const BYTE *packed, int layer, DWORD group) {
+    // Allocate whole notes. Reclaim both layers of a stolen note together.
+    int chosen = -1; DWORD oldest = 0xffffffff;
+    for (int v = 0; v < NUM2VOICES; ++v) {
+        if (v>=6 && v<=8) continue;
+        if (sapiVoice[v].group == group) continue;
+        if (!m_Voice[v].bOn && !m_Voice[v].bSusHeld) { chosen=v; break; }
+        if (m_Voice[v].dwTime < oldest) { oldest=m_Voice[v].dwTime; chosen=v; }
+    }
+    if (chosen < 0) return;
+    DWORD victim = sapiVoice[chosen].group;
+    if (victim) for (int v = 0; v < NUM2VOICES; ++v)
+        if (sapiVoice[v].group == victim) SapiRelease(v,true);
+    SapiVoice &sv = sapiVoice[chosen]; memset(&sv,0,sizeof(sv));
+    sv.group=group; sv.pitchNote=note; sv.gate=1; memcpy(sv.packed,packed+layer*11,11);
+    sv.detune=(signed char)packed[layer*11+10];
+    sv.flags=packed[22]&15; sv.mode=(packed[22]>>(4+layer*2))&3;
+    sv.speed=SapiLfoSpeeds[packed[23]&127]; sv.depth=(short)(packed[24]|(packed[25]<<8));
+    if (sv.flags&8) for (int other=0; other<NUM2VOICES; ++other) {
+        if(other!=chosen && sapiVoice[other].group && m_Voice[other].bChannel==channel) {
+            sv.phase=sapiVoice[other].phase; break;
+        }
+    }
+    for (int op = 0; op < 2; ++op) {
+        const BYTE *p=packed+layer*11+op*5;
+        sv.patch.op[op].bAt20=p[0]; sv.patch.op[op].bAt40=p[1];
+        sv.patch.op[op].bAt60=p[2]; sv.patch.op[op].bAt80=p[3]; sv.patch.op[op].bAtE0=p[4]>>5;
+    }
+    sv.patch.bAtC0[0]=((packed[layer*11+4]^1)&15)|0x30;
+    voiceStruct &mv=m_Voice[chosen]; memset(&mv,0,sizeof(mv));
+    mv.bChannel=channel;mv.bNote=note;mv.bVelocity=velocity;mv.bPatch=m_bPatch[channel];
+    mv.dwTime=m_dwCurTime++;mv.bOn=1;
+    noteStruct start=sv.patch;
+    // Program the chip while silent, then apply the complete layer pitch and levels.
+    WORD f=MIDINote2FNum(note+sv.detune/25.0,channel,0);
+    start.bAtA0[0]=(BYTE)f;start.bAtB0[0]=(f>>8)|0x20;
+    for(int op=0;op<2;++op) start.op[op].bAt40=(start.op[op].bAt40&192)|63;
+    FMNote(chosen,&start); SapiPitch(chosen); SapiVolume(channel);
+}
+void OPLSynth::SapiNote(BYTE note, BYTE channel, BYTE velocity, bool on) {
+    bool drum=((1<<channel)&m_DRUMCHANNEL)!=0;
+    if (!on) {
+        if (drum) {
+            for(int d=0;d<5;++d) if(sapiDrumChannel[d]==channel && sapiDrumKey[d]==note) {
+                if (sapiRhythmPending & (0x10>>d)) sapiRhythmRelease |= 0x10>>d;
+                else {sapiRhythmBits &= ~(0x10>>d); sapiDrumVelocity[d]=0;}
+            }
+            Write(AD_DRUM,0xe0|sapiRhythmBits);
+        }
+        DWORD group=0;
+        for(int v=0;v<NUM2VOICES;++v) if(m_Voice[v].bChannel==channel && m_Voice[v].bNote==note && m_Voice[v].bOn) {
+            group=sapiVoice[v].group;break;
+        }
+        if(group) for(int v=0;v<NUM2VOICES;++v) if(sapiVoice[v].group==group) {
+            if(m_bSustain[channel] && !drum) {m_Voice[v].bSusHeld=1; m_Voice[v].bOn=0;}
+            else SapiRelease(v,false);
+        }
+        return;
+    }
+    BYTE packed[26];
+    if(drum) {
+        if(note<35 || note>81) return;
+        int type=SapiDrumMap[note-35];
+        if(type>=15 && type<=19) {
+            int d=type-15;sapiDrumChannel[d]=channel;sapiDrumKey[d]=note;sapiDrumVelocity[d]=velocity;
+            sapiRhythmBits &= ~(0x10>>d);Write(AD_DRUM,0xe0|sapiRhythmBits);
+            SapiRhythmVolume(d);
+            // Preserve an off interval in the audio stream before retriggering
+            // a hardware rhythm voice, including at a shared MIDI tick.
+            sapiRhythmPending |= 0x10>>d; sapiRhythmRelease &= ~(0x10>>d);
+            sapiRhythmDelay=(sampleRate+49715)/49716+1; return;
+        }
+        // Non-rhythm GM drums are single 2-op voices with their own fixed pitch.
+        const BYTE *p=SapiDrums[note-35];memset(packed,0,sizeof(packed));memcpy(packed,p,10);
+        packed[22]=p[11];packed[24]=p[13];packed[25]=p[14];
+        DWORD group=++sapiNextGroup;if(!group)group=++sapiNextGroup;
+        SapiStart(note,channel,velocity,packed,0,group);
+        // Retain the MIDI key for Note Off while playing the driver's fixed pitch.
+        for(int v=0;v<NUM2VOICES;++v) if(sapiVoice[v].group==group) {
+            sapiVoice[v].detune=0;
+            // Driver percussion-pitch table is separate from the instrument records.
+            sapiVoice[v].pitchNote=SapiDrumPitch[note-35];
+            if(sapiVoice[v].pitchNote>95)sapiVoice[v].pitchNote=95;
+            SapiPitch(v);
+        }
+        return;
+    }
+    DecodeSapi(selectedBank==3?SapiFactory[m_bPatch[channel]]:sapiBank[m_bPatch[channel]],packed);
+    DWORD group=++sapiNextGroup;if(!group)group=++sapiNextGroup;
+    SapiStart(note,channel,velocity,packed,0,group);
+    // Both second-layer operator levels at 63 is the driver's 2-op marker.
+    if((packed[12]&packed[17]&63)!=63) SapiStart(note,channel,velocity,packed,1,group);
+}
+void OPLSynth::SapiRender(short *out, int frames) {
+    // The driver requests a periodic 10 ms multimedia timer (CS:0646).
+    // Preserve this bounded control rate without per-sample MIDI/LFO rendering.
+    while(frames>0) {
+        if (sapiRhythmDelay<=0) {
+            if (sapiRhythmPending) {
+                sapiRhythmBits |= sapiRhythmPending; sapiRhythmPending=0;
+                Write(AD_DRUM,0xe0|sapiRhythmBits);
+                if (sapiRhythmRelease) sapiRhythmDelay=(sampleRate+49715)/49716+1;
+            } else if (sapiRhythmRelease) {
+                sapiRhythmBits &= ~sapiRhythmRelease;
+                for(int d=0;d<5;++d) if(sapiRhythmRelease&(0x10>>d)) sapiDrumVelocity[d]=0;
+                sapiRhythmRelease=0; Write(AD_DRUM,0xe0|sapiRhythmBits);
+            }
+        }
+        if(sapiControlLeft<=0) {
+            sapiControlLeft=sampleRate/100;if(sapiControlLeft<1)sapiControlLeft=1;
+            for(int v=0;v<NUM2VOICES;++v) if(sapiVoice[v].group) {
+                SapiVoice &sv=sapiVoice[v];
+                WORD previous=sv.phase;
+                if(sv.mode) sv.phase=(WORD)(sv.phase+sv.speed);
+                if((short)previous<0 && (short)sv.phase>=0) {
+                    if(sv.mode==1) {sv.mode=0;sv.phase=0;}
+                    else if(sv.mode==3 && (m_Voice[v].bOn || m_Voice[v].bSusHeld)) {
+                        sv.gate = !sv.gate;
+                    }
+                }
+                SapiPitch(v);
+            }
+        }
+        int n=frames<sapiControlLeft?frames:sapiControlLeft;
+        if (sapiRhythmDelay>0 && n>sapiRhythmDelay) n=sapiRhythmDelay;
+        Generate(out,n);m_dwCurSample+=n;out+=n*2;frames-=n;sapiControlLeft-=n;
+        if(sapiRhythmDelay>0)sapiRhythmDelay-=n;
+    }
+}

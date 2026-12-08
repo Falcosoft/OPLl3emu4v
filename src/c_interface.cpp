@@ -77,11 +77,6 @@ BYTE opl3emu_getpatch(opl3emu_context context, BYTE channel) {
 	return context->synth->GetPatch(channel);
 }
 
-void opl3emu_usenukedopl3(opl3emu_context context, bool value) {
-	if (context == NULL) return;
-	context->synth->UseNukedOPL3(value);
-
-}
 
 
 int opl3emu_setemulator(opl3emu_context context, int emulator) {
@@ -91,6 +86,16 @@ int opl3emu_setemulator(opl3emu_context context, int emulator) {
 
 int opl3emu_getemulator(opl3emu_context context) {
     return context == NULL ? -1 : context->synth->GetEmulator();
+}
+
+int opl3emu_getbank(opl3emu_context context) {
+    return context == NULL ? -1 : context->synth->GetBank();
+}
+int opl3emu_get_sapibank(opl3emu_context context, BYTE *data, int length) {
+    return context == NULL ? 0 : context->synth->GetSapiBank(data, length);
+}
+int opl3emu_set_sapibank(opl3emu_context context, const BYTE *data, int length) {
+    return context != NULL && context->synth->SetSapiBank(data, length) ? 1 : 0;
 }
 
 } // extern "C"

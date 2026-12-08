@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <cstring>
 #include <vector>
 #include <algorithm>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while (0)
@@ -33,6 +34,7 @@ static double pitch(const std::vector<short>& s,int rate) {
     CHECK(crossings>10);
     return rate*(crossings-1)/(last-first);
 }
+static void test_super_sapi();
 int main() {
     CHECK(opl3emu_getemulator(NULL)==-1);
     CHECK(opl3emu_setemulator(NULL,2)==0);
@@ -100,8 +102,71 @@ int main() {
         midi(c,0xc0,0);midi(c,0x90,69,127);CHECK(audible(render(c,2048)));
         midi(c,0xc0,40);
     }
-    opl3emu_usenukedopl3(c,true);CHECK(opl3emu_getemulator(c)==1);
-    opl3emu_usenukedopl3(c,false);CHECK(opl3emu_getemulator(c)==0);
+    CHECK(opl3emu_setemulator(c,1));CHECK(opl3emu_getemulator(c)==1);
+    CHECK(opl3emu_setemulator(c,0));CHECK(opl3emu_getemulator(c)==0);
     opl3emu_free_context(c);
-    std::puts("OPL3: three backends, legacy API, sample rates, fragmentation, modulation and switching passed.");
+    test_super_sapi();
+    std::puts("OPL3: three backends, sample rates, fragmentation, modulation and switching passed.");
+}
+
+#include "SuperSapiData.h"
+static void sapi_packet(opl3emu_context c, int program, const BYTE *raw) {
+    BYTE message[159]={0xf0,3,0x30,1,9}; message[5]=(BYTE)program;
+    for(int i=0;i<76;++i) {message[6+2*i]=raw[i]>>4;message[7+2*i]=raw[i]&15;}
+    message[158]=0xf7;opl3emu_playsysex(c,message,sizeof(message));
+}
+static void test_super_sapi() {
+    BYTE bank[128*76];
+    CHECK(opl3emu_get_sapibank(NULL,bank,sizeof(bank))==0);
+    CHECK(!opl3emu_set_sapibank(NULL,bank,sizeof(bank)));
+    for(int engine=0;engine<3;++engine) {
+        opl3emu_context a=opl3emu_create_context(NULL),b=opl3emu_create_context(NULL);
+        opl3emu_init(a,49716);opl3emu_init(b,49716);
+        CHECK(opl3emu_setemulator(a,engine)&&opl3emu_setemulator(b,engine));
+        opl3emu_setbank(a,3);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==0);
+        for(int p=0;p<128;++p) sapi_packet(b,p,SapiFactory[p]);
+        CHECK(opl3emu_getbank(b)==4);
+        CHECK(opl3emu_get_sapibank(b,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,SapiFactory,sizeof(bank)));
+        for(int p=0;p<128;++p) {
+            opl3emu_boardreset(a);opl3emu_boardreset(b);
+            midi(a,0xc0,p);midi(b,0xc0,p);midi(a,0x90,60,127);midi(b,0x90,60,127);
+            std::vector<short> sa=render(a,8192),sb=render(b,8192);
+            CHECK(sa==sb);CHECK(audible(sa,0));
+        }
+        for(int note=35;note<=81;++note) {
+            opl3emu_boardreset(a);midi(a,0x99,note,127);CHECK(audible(render(a,8192),0));
+        }
+        // A shared rhythm voice must retrigger even without an intervening
+        // MIDI Note Off, and zero-tick Note On/Off must reach the chip.
+        opl3emu_boardreset(a);midi(a,0x99,42,127);render(a,49716);
+        midi(a,0x99,42,127);CHECK(audible(render(a,8192),0));
+        opl3emu_boardreset(a);midi(a,0x99,42,127);midi(a,0x89,42);
+        CHECK(audible(render(a,8192),0));
+        opl3emu_boardreset(a);midi(a,0xc0,0);midi(a,0x90,60,127);
+        CHECK(opl3emu_getactivevoicecount(a)==2);
+        midi(a,0xb0,64,127);midi(a,0x80,60);CHECK(opl3emu_getactivevoicecount(a)==2);
+        midi(a,0xb0,64,0);CHECK(opl3emu_getactivevoicecount(a)==0);
+        midi(a,0x90,60,127);midi(a,0xb0,120,0);CHECK(opl3emu_getactivevoicecount(a)==0);
+        // Invalid packets must not change the selected bank or existing instruments.
+        BYTE invalid[159]={0xf0,3,0x30,1,9};invalid[158]=0xf7;invalid[6]=16;
+        opl3emu_playsysex(a,invalid,sizeof(invalid));CHECK(opl3emu_getbank(a)==3);
+        opl3emu_playsysex(a,NULL,0);opl3emu_playsysex(a,invalid,1);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==0);
+        // A 2-op upload silences both second-layer operators.
+        BYTE raw[76];std::memcpy(raw,SapiFactory[0],76);raw[36]=63;raw[50]=63;
+        sapi_packet(a,0,raw);midi(a,0xc0,0);midi(a,0x90,60,127);
+        CHECK(opl3emu_getactivevoicecount(a)==1);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==sizeof(bank));
+        CHECK(std::memcmp(bank,SapiFactory,sizeof(bank))!=0);
+        CHECK(opl3emu_get_sapibank(b,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,SapiFactory,sizeof(bank))); // No cross-instance mutation.
+        opl3emu_init(b,44100);CHECK(opl3emu_get_sapibank(b,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,SapiFactory,sizeof(bank)));
+        CHECK(!opl3emu_set_sapibank(b,bank,sizeof(bank)-1));
+        CHECK(opl3emu_set_sapibank(b,NULL,0));CHECK(opl3emu_get_sapibank(b,bank,sizeof(bank))==0);
+        opl3emu_free_context(a);opl3emu_free_context(b);
+    }
+    std::puts("Super SAPI: factory/upload equivalence, drums, layers, sustain, isolation and validation passed.");
 }

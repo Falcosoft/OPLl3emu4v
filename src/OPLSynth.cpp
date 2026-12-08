@@ -137,6 +137,7 @@ BYTE BCODE gbPercMap[53][2] =
    { 52, 53 }
 } ;
 #include "patch.h"
+#include "SuperSapiData.h"
 BYTE offsetSlot[] =
 {
     0, 1, 2, 3, 4, 5,
@@ -156,6 +157,20 @@ WriteMidiData(DWORD dwData)
     bChannel = (BYTE) dwData & (BYTE)0x0f;
     bNote = (BYTE) ((WORD) dwData >> 8) & (BYTE)0x7f;
     bVelocity = (BYTE) (dwData >> 16) & (BYTE)0x7f;
+    if (IsSapi() && (bMsgType == 0x90 || bMsgType == 0x80)) {
+        SapiNote(bNote, bChannel, bVelocity, bMsgType == 0x90 && bVelocity != 0);
+        return;
+    }
+    if (IsSapi() && bMsgType == 0xb0 && bNote == 120) {
+        for (int v = 0; v < NUM2VOICES; ++v)
+            if (m_Voice[v].bChannel == bChannel) SapiRelease(v, true);
+        for (int v = 0; v < 5; ++v) if (sapiDrumChannel[v] == bChannel) {
+            sapiRhythmBits &= ~(0x10 >> v);
+            sapiRhythmPending &= ~(0x10 >> v); sapiRhythmRelease &= ~(0x10 >> v);
+            sapiDrumVelocity[v] = 0;
+        }
+        Write(AD_DRUM, 0xe0 | sapiRhythmBits); return;
+    }
     switch (bMsgType)
     {
         case 0x90:      /* turn key on, or key off if volume == 0 */
@@ -311,6 +326,7 @@ void
 OPLSynth::
 AllNotesOff()
 {
+    if (IsSapi()) { SapiSilence(); return; }
     BYTE i;
 
     for (i = 0; i < NUM2VOICES; i++)
@@ -351,6 +367,7 @@ NoteOff
     BYTE            bSustain
 )
 {
+    if (IsSapi()) { SapiNote(bNote, bChannel, 0, false); return; }
 
   //patchStruct      *lpPS ;
    WORD             wOffset, wTemp ;
@@ -770,6 +787,8 @@ SetVolume
    noteStruct      *lpPS ;
    BYTE            bMode, bStereo ;
 
+   if (IsSapi()) { SapiVolume(bChannel); return; }
+
    // Make sure that we are actually open...
    if (!glpPatch)
       return ;
@@ -914,6 +933,11 @@ PitchBend
 
    // Remember the current bend value
    m_iBend[ bChannel ] = iBend;
+   if (IsSapi()) {
+       for (int v = 0; v < NUM2VOICES; ++v)
+           if (m_Voice[v].bChannel == bChannel) SapiPitch(v);
+       return;
+   }
 
    // Loop through all the notes looking for
    // the correct channel.  Anything with the
@@ -1196,6 +1220,7 @@ BoardReset()
         Write(AD_BLOCK + i, 0x00);
         Write(AD_BLOCK2 + i, 0x00);
     };	
+    if (IsSapi()) SapiSetupRhythm();
 }
 bool
 OPLSynth::
@@ -1204,6 +1229,15 @@ Init(int samplerate)
   m_MidiMode = GMMODE;
   sampleRate = samplerate;
   LFOConst = (0.00025 * (FSAMP / samplerate)) * 3.14159265358979323846;
+  if (!sapiReady) {
+      memcpy(sapiBank, SapiFactory, sizeof(sapiBank));
+      sapiReady = true; sapiUploaded = false;
+  }
+  selectedBank = 0;
+  memset(sapiVoice, 0, sizeof(sapiVoice));
+  sapiNextGroup = 0; sapiControlLeft = 0; sapiRhythmBits = 0;
+  sapiRhythmPending = sapiRhythmRelease = 0; sapiRhythmDelay = 0;
+  memset(sapiDrumVelocity, 0, sizeof(sapiDrumVelocity));
   glpPatch = FatglpPatch;
   // init some members    
   m_dwCurTime = 1;    /* for note on/off */
@@ -1280,7 +1314,8 @@ SetPatch_Sbi(Bit8u bankNum, Bit8u patchNum, Bit8u *buf, DWORD len)
 
 		   break;
 
-	  case 3: 
+	  case 3: // Legacy SBI bank-file alias; Custom is now selected as bank 5.
+      case 5:
 		   CustomPatch[patchNum].note.op[0].bAt20 = buf[0];
 		   CustomPatch[patchNum].note.op[1].bAt20 = buf[1];
 		   CustomPatch[patchNum].note.op[0].bAt40 = buf[2];
@@ -1308,6 +1343,23 @@ void
 OPLSynth::
 SetBank(int bankNum)
 {
+    if (bankNum < 0 || bankNum > 5) bankNum = 0;
+    if (IsSapi() || bankNum == 3 || bankNum == 4) {
+        if (bankNum == selectedBank) return;
+        AllNotesOff();
+        // Clear all chip tails before changing between the two MIDI paths.
+        for (int v = 0; v < NUM2VOICES; ++v) {
+            for (int op = 0; op < 2; ++op) Write(AD_LEVEL + gw2OpOffset[v][op], 63);
+            Write(AD_BLOCK + (v < 9 ? v : v + 0x100 - 9), 0);
+        }
+        memset(m_Voice, 0, sizeof(m_Voice));
+        for (int v = 0; v < NUM2VOICES; ++v) m_Voice[v].bChannel = 0xff;
+        memset(sapiVoice, 0, sizeof(sapiVoice));
+        selectedBank = bankNum; sapiControlLeft = 0;
+        if (IsSapi()) { SapiSetupRhythm(); return; }
+        Write(AD_DRUM, 0xc0);
+    }
+    selectedBank = bankNum;
 	switch (bankNum)
 	{
 		case 0: 
@@ -1322,7 +1374,7 @@ SetBank(int bankNum)
 		glpPatch = FmsglpPatch;
         break;
 
-		case 3:
+		case 5:
 		glpPatch = CustomPatch;
         break;
 		
@@ -1346,6 +1398,8 @@ GetActiveVoiceCount()
 			count++;
 	}
 	
+    if (IsSapi()) for (int drum = 0; drum < 5; ++drum)
+        if (sapiDrumVelocity[drum]) ++count;
 	return count;
 }
 
@@ -1383,6 +1437,8 @@ void
 OPLSynth::
 PlaySysex(Bit8u *bufpos, DWORD len)
 {   
+   if (!bufpos || len < 2) return;
+   if (SapiUpload(bufpos, len)) return;
    bool isResetSysex = false;
    
    const BYTE GMReset[6] = {0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7};
@@ -1444,6 +1500,7 @@ void
 OPLSynth::
 GetSample(short *sample, int len)
 {
+   if (IsSapi()) { SapiRender(sample, len); return; }
    BYTE i;
    
    for (i = 0; i < NUM2VOICES; i++)
@@ -1530,9 +1587,3 @@ OPLSynth::SetEmulator(int value)
     return true;
 }
 
-void
-OPLSynth::UseNukedOPL3(bool value)
-{
-    // Preserve the original ABI and boolean meaning for existing clients.
-    SetEmulator(value ? 1 : 0);
-}
