@@ -44,7 +44,7 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
-				AdditionalIncludeDirectories="./src"
+				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;_DEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				MinimalRebuild="true"
 				BasicRuntimeChecks="3"
@@ -120,7 +120,7 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
-				AdditionalIncludeDirectories="./src"
+				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;_DEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				MinimalRebuild="true"
 				BasicRuntimeChecks="3"
@@ -197,7 +197,7 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				EnableIntrinsicFunctions="true"
-				AdditionalIncludeDirectories="./src"
+				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				RuntimeLibrary="0"
 				EnableFunctionLevelLinking="true"
@@ -277,7 +277,7 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				EnableIntrinsicFunctions="true"
-				AdditionalIncludeDirectories="./src"
+				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				RuntimeLibrary="0"
 				EnableFunctionLevelLinking="true"
@@ -338,6 +338,18 @@
 			Filter="cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx"
 			UniqueIdentifier="{4FC737F1-C7A5-4376-A066-2A32D752A2FF}"
 			>
+			<File RelativePath=".\src\ESFMu\esfm.c">
+				<FileConfiguration Name="Debug|Win32"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Release|Win32"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Debug|x64"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Release|x64"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+			</File>
+			<File RelativePath=".\src\ESFMu\esfm_registers.c">
+				<FileConfiguration Name="Debug|Win32"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Release|Win32"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Debug|x64"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+				<FileConfiguration Name="Release|x64"><Tool Name="VCCLCompilerTool" CompileAs="2" /></FileConfiguration>
+			</File>
 			<File
 				RelativePath=".\src\c_interface.cpp"
 				>

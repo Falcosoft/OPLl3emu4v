@@ -53,8 +53,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 2,1,0,1
- PRODUCTVERSION 2,1,0,0
+ FILEVERSION 2,2,0,0
+ PRODUCTVERSION 2,2,0,0
  FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -70,12 +70,12 @@ BEGIN
         BLOCK "000004b0"
         BEGIN
             VALUE "FileDescription", "opl3emu4v"
-            VALUE "FileVersion", "2.1.0.1"
+            VALUE "FileVersion", "2.2.0.0"
             VALUE "InternalName", "opl3emu4v"
             VALUE "LegalCopyright", "Copyright (C) 2017"
             VALUE "OriginalFilename", "opl3emu4v.dll"
             VALUE "ProductName", " opl3emu4v"
-            VALUE "ProductVersion", "2.1"
+            VALUE "ProductVersion", "2.2"
         END
     END
     BLOCK "VarFileInfo"

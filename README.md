@@ -1,5 +1,43 @@
 ﻿OPL3 emulator library for OPL3 GM VSTi by Zoltan Bacsko (Falcosoft)
-version 2.1
+version 2.2
+
+
+ESFMu in OPL3 compatibility mode
+--------------------------------
+
+The `opl3-esfmu` branch adds a third emulator to `opl3emu4v.dll`:
+
+* 0: DOSBox OPL3 (default)
+* 1: Nuked OPL3
+* 2: ESFMu OPL3
+
+All three use the existing OPL3 MIDI driver, patch banks, SBI/IBK customization,
+controllers and voice allocation. ESFMu is used in OPL3-compatible mode; the
+standalone native ESFM instrument remains on the `esfm-gm-vsti` branch.
+No separate ESFM DLL or ESS native-mode bank is required here.
+
+New cdecl exports are `opl3emu_setemulator(context, id)` (1 on success, 0 for an
+invalid ID/context) and `opl3emu_getemulator(context)` (-1 for a null context).
+The original `opl3emu_usenukedopl3(context, bool)` export retains its 0/1 meaning.
+Changing emulators stops current notes and restores the selected chip's OPL3
+register setup, while retaining the selected bank and MIDI programs/controllers.
+ESFMu renders at 49716 Hz and continuously resamples to the host rate; block
+boundaries retain interpolation state. No additional 3x native-ESFM gain is used.
+
+Build the existing `opl3emu_sol.sln` in VS 2005 (Release | Win32 or x64). The two
+ESFMu C files are compiled as C++ with scoped compatibility headers in
+`vs2005/compat`; all other sources retain their original settings.
+The x64 compiler/tools must be installed for an x64 build.
+
+The solution and project format, compiler target and build configurations are
+unchanged. No CMake, newer Visual Studio or additional build system is required.
+Build the plugin with its original Delphi toolchain. The backend tests in
+`tests/` cover all three engines; actual VS2005 and Delphi builds require those
+compilers and have not been performed in the development environment.
+
+ESFMu is by Kagamiin~ and contributors, based on Nuked OPL3 by Nuke.YKT.
+Its upstream license and acknowledgements are included in `src/ESFMu/`.
+See `THIRD_PARTY.md` for the vendored version and local modifications.
 
 
 based on

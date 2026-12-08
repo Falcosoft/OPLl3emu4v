@@ -8,6 +8,7 @@
 #define OPL3SYNTH_H
 #include "opl.h"
 #include "opl3.h"
+#include "ESFMu/esfm.h"
 typedef unsigned char	BYTE;
 typedef unsigned short  WORD;
 typedef unsigned long	DWORD,ULONG;
@@ -174,6 +175,13 @@ class OPLSynth
 private:
   opl3_chip  nuked_Miniport;
   OPL  dosbox_Miniport;
+  esfm_chip esfmu_Miniport;
+  int emulator; // 0 = DOSBox, 1 = Nuked, 2 = ESFMu in OPL3 mode.
+  Bit8u registerShadow[512];
+  double esfmuPhase;
+  Bit16s esfmuPrevious[2], esfmuCurrent[2];
+  void ResetESFMu();
+  void RestoreRegisters();
   patchStruct *glpPatch;
 
   // midi stuff
@@ -211,7 +219,7 @@ private:
 
   bool    isNrpnActive[16]; //falco: either RPN OR NRPN can be active! We do not support NRPN, but false settings can occur if we do not check NRPN status since both use the same data entry.
 
-  bool    useNuked; // use Nuked OPL3 emulator engine;
+
 
   int     sampleRate;
   double  LFOConst;
@@ -249,6 +257,8 @@ public:
   void SetVolume(WORD volume_atten);
   BYTE GetPatch(BYTE channel);
   void UseNukedOPL3(bool value);
+  bool SetEmulator(int value);
+  int GetEmulator() const { return emulator; }
 
 };
 #endif

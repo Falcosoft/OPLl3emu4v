@@ -84,4 +84,13 @@ void opl3emu_usenukedopl3(opl3emu_context context, bool value) {
 }
 
 
+int opl3emu_setemulator(opl3emu_context context, int emulator) {
+    if (context == NULL) return 0;
+    return context->synth->SetEmulator(emulator) ? 1 : 0;
+}
+
+int opl3emu_getemulator(opl3emu_context context) {
+    return context == NULL ? -1 : context->synth->GetEmulator();
+}
+
 } // extern "C"

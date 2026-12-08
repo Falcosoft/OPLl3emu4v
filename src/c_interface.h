@@ -45,6 +45,10 @@ OPL3EMU_EXPORT BYTE opl3emu_getpatch(opl3emu_context context, BYTE channel);
 
 OPL3EMU_EXPORT void opl3emu_usenukedopl3(opl3emu_context context, bool value);
 
+/* 0 = DOSBox OPL3, 1 = Nuked OPL3, 2 = ESFMu OPL3. Invalid IDs are rejected. */
+OPL3EMU_EXPORT int opl3emu_setemulator(opl3emu_context context, int emulator);
+OPL3EMU_EXPORT int opl3emu_getemulator(opl3emu_context context);
+
 
 #ifdef __cplusplus
 } // extern "C"

@@ -1215,10 +1215,12 @@ Init(int samplerate)
    // m_MaxVolValue  = 0x00000000;    //  maximum  0    (dB) * 0x10000
    // m_VolStepDelta = 0x0000C000;    //  steps of 0.75 (dB) * 0x10000
    
-  useNuked = false;
+  emulator = 0;
+  memset(registerShadow, 0, sizeof(registerShadow));
 
   dosbox_Miniport.adlib_init(samplerate);	
-  OPL3_Reset(&nuked_Miniport, samplerate);  
+  OPL3_Reset(&nuked_Miniport, samplerate);
+  ResetESFMu();  
 
   BoardReset();
 
@@ -1456,34 +1458,81 @@ GetSample(short *sample, int len)
    Generate(sample, len);
 }
 
-void 
-OPLSynth::
-Write(Bit16u reg, Bit8u v)
+void
+OPLSynth::Write(Bit16u reg, Bit8u v)
 {
-	OPL3_WriteReg(&nuked_Miniport, reg, v);
-	dosbox_Miniport.adlib_write( reg, v);
+    if (reg < 512) registerShadow[reg] = v;
+    OPL3_WriteReg(&nuked_Miniport, reg, v);
+    dosbox_Miniport.adlib_write(reg, v);
+    if (emulator == 2) ESFM_write_reg_buffered_fast(&esfmu_Miniport, reg, v);
 }
 
-void 
-OPLSynth::
-Generate(Bit16s *sndptr, Bit32u numsamples)
+void
+OPLSynth::ResetESFMu()
 {
-	if (useNuked)
-		OPL3_GenerateStream(&nuked_Miniport, sndptr, numsamples);
-	else
-		dosbox_Miniport.adlib_getsample(sndptr, numsamples);
-
+    // ESFM_init starts in OPL-compatible mode. Never enable native ESFM here.
+    ESFM_init(&esfmu_Miniport);
+    esfmuPhase = 0;
+    esfmuPrevious[0] = esfmuPrevious[1] = 0;
+    esfmuCurrent[0] = esfmuCurrent[1] = 0;
 }
-void 
-OPLSynth::
-UseNukedOPL3(bool value) 
+
+void
+OPLSynth::RestoreRegisters()
 {
-	if (value != useNuked)
-	{
-		AllNotesOff();
-		OPL3_Reset(&nuked_Miniport, sampleRate);	
-		useNuked = value;
-		AllNotesOff();
-	}
-	
+    // Enable OPL3 before restoring second-bank and stereo registers.
+    if (emulator == 0) dosbox_Miniport.adlib_write(AD_NEW, registerShadow[AD_NEW]);
+    else if (emulator == 1) OPL3_WriteReg(&nuked_Miniport, AD_NEW, registerShadow[AD_NEW]);
+    else ESFM_write_reg(&esfmu_Miniport, AD_NEW, registerShadow[AD_NEW]);
+    for (unsigned reg = 0; reg < 512; ++reg) {
+        if (emulator == 0) dosbox_Miniport.adlib_write(reg, registerShadow[reg]);
+        else if (emulator == 1) OPL3_WriteReg(&nuked_Miniport, reg, registerShadow[reg]);
+        else ESFM_write_reg(&esfmu_Miniport, reg, registerShadow[reg]);
+    }
+}
+
+void
+OPLSynth::Generate(Bit16s *sndptr, Bit32u numsamples)
+{
+    if (emulator == 1) OPL3_GenerateStream(&nuked_Miniport, sndptr, numsamples);
+    else if (emulator == 2) {
+        // ESFMu's chip clock is fixed. Keep interpolation state across calls,
+        // including MIDI-event boundaries, to support every host sample rate.
+        const double step = 49716.0 / sampleRate;
+        for (Bit32u i = 0; i < numsamples; ++i) {
+            esfmuPhase += step;
+            while (esfmuPhase >= 1.0) {
+                esfmuPrevious[0] = esfmuCurrent[0];
+                esfmuPrevious[1] = esfmuCurrent[1];
+                ESFM_generate(&esfmu_Miniport, esfmuCurrent);
+                esfmuPhase -= 1.0;
+            }
+            for (int c = 0; c < 2; ++c)
+                sndptr[i * 2 + c] = (Bit16s)(esfmuPrevious[c] +
+                    (esfmuCurrent[c] - esfmuPrevious[c]) * esfmuPhase);
+        }
+    } else dosbox_Miniport.adlib_getsample(sndptr, numsamples);
+}
+
+bool
+OPLSynth::SetEmulator(int value)
+{
+    if (value < 0 || value > 2) return false;
+    if (value == emulator) return true;
+    AllNotesOff();
+    emulator = value;
+    // Reset the selected target, so switching cannot revive its frozen tails.
+    // Restore registers without resetting MIDI programs/controllers or the bank.
+    if (emulator == 0) dosbox_Miniport.adlib_init(sampleRate);
+    else if (emulator == 1) OPL3_Reset(&nuked_Miniport, sampleRate);
+    else ResetESFMu();
+    RestoreRegisters();
+    return true;
+}
+
+void
+OPLSynth::UseNukedOPL3(bool value)
+{
+    // Preserve the original ABI and boolean meaning for existing clients.
+    SetEmulator(value ? 1 : 0);
 }
