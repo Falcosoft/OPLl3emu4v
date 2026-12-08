@@ -50,6 +50,8 @@ void OPLSynth::SapiRelease(int v, bool hard) {
     m_Voice[v].bOn = m_Voice[v].bSusHeld = 0;
     m_Voice[v].bBlock[0] &= 31;
     if (hard) {
+        // Maximum TL alone does not guarantee silence on every core.
+        Write(AD_FEEDBACK+reg,registerShadow[AD_FEEDBACK+reg]&0xcf);
         for (int op = 0; op < 2; ++op) Write(AD_LEVEL+gw2OpOffset[v][op],63);
         memset(&m_Voice[v],0,sizeof(m_Voice[v])); m_Voice[v].bChannel = 0xff;
         sapiVoice[v].group = 0;
@@ -60,6 +62,25 @@ void OPLSynth::SapiSilence() {
     sapiRhythmBits = sapiRhythmPending = sapiRhythmRelease = 0; sapiRhythmDelay = 0;
     memset(sapiDrumVelocity,0,sizeof(sapiDrumVelocity));
     Write(AD_DRUM,0xe0);
+}
+void OPLSynth::SapiDrumsOff(BYTE channel) {
+    // Hardware rhythm voices are not present in the melodic voice array.
+    // Cancel queued edges too, so All Notes Off cannot start a pending hit.
+    for (int d = 0; d < 5; ++d) if (sapiDrumChannel[d] == channel) {
+        BYTE bit = (BYTE)(0x10 >> d);
+        sapiRhythmBits &= ~bit; sapiRhythmPending &= ~bit; sapiRhythmRelease &= ~bit;
+        sapiDrumVelocity[d] = 0;
+    }
+    Write(AD_DRUM,0xe0|sapiRhythmBits);
+}
+void OPLSynth::SapiRhythmRouting() {
+    // TL=63 still produces a small signal. Use the OPL3 output enables for
+    // master mute, including release tails and shared rhythm operators.
+    BYTE mask = (m_wSynthAttenL <= 31 ? 0x10 : 0) | (m_wSynthAttenR <= 31 ? 0x20 : 0);
+    for (int c = 6; c <= 8; ++c) {
+        BYTE value = (registerShadow[AD_FEEDBACK+c]&0xcf)|mask;
+        if (registerShadow[AD_FEEDBACK+c] != value) Write(AD_FEEDBACK+c,value);
+    }
 }
 void OPLSynth::SapiSetupRhythm() {
     // The original Super SAPI bank uses OPL rhythm channels 6/7/8 for its
@@ -75,11 +96,14 @@ void OPLSynth::SapiSetupRhythm() {
     }
     Write(AD_FEEDBACK+6,((SapiRhythmOperators[3][4]^1)&15)|0x30);
     Write(AD_FEEDBACK+7,0x30); Write(AD_FEEDBACK+8,0x30);
-    const int note[3] = {48,31,24};
+    // Driver rhythm seeds 31/24 are internal notes (MIDI minus 12).
+    // The bass-drum seed 48 already comes from the MIDI-note path.
+    const int note[3] = {48,43,36};
     for (int c = 0; c < 3; ++c) {
         WORD f = MIDINote2FNum(note[c],9,0);
         Write(AD_FNUMBER+6+c,f&255); Write(AD_BLOCK+6+c,f>>8);
     }
+    SapiRhythmRouting();
 }
 void OPLSynth::SapiRhythmVolume(int drum) {
     static const BYTE op[5] = {4,5,2,0,1};
@@ -93,6 +117,7 @@ void OPLSynth::SapiRhythmVolume(int drum) {
     Write(AD_LEVEL+slot[drum],(orig&192)|attenuation);
 }
 void OPLSynth::SapiVolume(BYTE channel) {
+    SapiRhythmRouting();
     for (int v = 0; v < NUM2VOICES; ++v) {
         if (!sapiVoice[v].group || m_Voice[v].bChannel >= 16 ||
             (channel != 0xff && m_Voice[v].bChannel != channel)) continue;
@@ -227,7 +252,6 @@ void OPLSynth::SapiNote(BYTE note, BYTE channel, BYTE velocity, bool on) {
             sapiVoice[v].detune=0;
             // Driver percussion-pitch table is separate from the instrument records.
             sapiVoice[v].pitchNote=SapiDrumPitch[note-35];
-            if(sapiVoice[v].pitchNote>95)sapiVoice[v].pitchNote=95;
             SapiPitch(v);
         }
         return;

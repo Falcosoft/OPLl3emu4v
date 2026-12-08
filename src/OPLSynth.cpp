@@ -164,12 +164,7 @@ WriteMidiData(DWORD dwData)
     if (IsSapi() && bMsgType == 0xb0 && bNote == 120) {
         for (int v = 0; v < NUM2VOICES; ++v)
             if (m_Voice[v].bChannel == bChannel) SapiRelease(v, true);
-        for (int v = 0; v < 5; ++v) if (sapiDrumChannel[v] == bChannel) {
-            sapiRhythmBits &= ~(0x10 >> v);
-            sapiRhythmPending &= ~(0x10 >> v); sapiRhythmRelease &= ~(0x10 >> v);
-            sapiDrumVelocity[v] = 0;
-        }
-        Write(AD_DRUM, 0xe0 | sapiRhythmBits); return;
+        SapiDrumsOff(bChannel); return;
     }
     switch (bMsgType)
     {
@@ -285,6 +280,11 @@ WriteMidiData(DWORD dwData)
 					m_iBend[bChannel] = 0;
 					m_bModWheel[bChannel] = 0;
                     SetSustain(bChannel, 0);
+                    // Refresh sounding notes as well as the controller state.
+                    ChannelVolume(bChannel, m_curVol[bChannel]);
+                    for (int v = 0; v < NUM2VOICES; ++v)
+                        if (m_Voice[v].bChannel == bChannel) m_Voice[v].dwLFOVal = 0;
+                    PitchBend(bChannel, 0);
                     break;
 				
 				case 120:
@@ -729,6 +729,7 @@ void
 OPLSynth::
 ChannelNotesOff(BYTE bChannel)
 {
+    if (IsSapi()) SapiDrumsOff(bChannel);
     int i;
 
     for (i = 0; i < NUM2VOICES; i++)
@@ -979,9 +980,6 @@ void
    if (m_bModWheel[m_Voice[bVoice].bChannel] > 0)
       newLFOVal = (long)floor(0.5 + (m_bModWheel[m_Voice[bVoice].bChannel]*32)*sin(timeLapse));
 
-   // Linear envelope generator hack  (TODO: improve)
-   wTemp = gbPercMap[m_Voice[bVoice].bPatch-128][2] & 0xFF;
-   
    if (newLFOVal == m_Voice[bVoice].dwLFOVal)
       return;
 

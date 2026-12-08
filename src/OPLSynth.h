@@ -210,6 +210,8 @@ private:
   void SapiPitch(int voice);
   void SapiVolume(BYTE channel);
   void SapiRhythmVolume(int drum);
+  void SapiRhythmRouting();
+  void SapiDrumsOff(BYTE channel);
   void SapiSetupRhythm();
   void SapiRender(short *out, int frames);
   bool SapiUpload(const BYTE *data, DWORD length);

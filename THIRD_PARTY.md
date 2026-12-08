@@ -48,3 +48,9 @@ maps it to the operator TL. The plugin retains its expression controller and
 master attenuation after these driver rules. This preserves the driver's
 CC7/velocity curve, including its non-muting CC7=0 behavior; use expression,
 master volume or All Sound Off to silence it.
+
+Percussion pitch conversion distinguishes the driver's internal notes (MIDI
+minus 12) from MIDI note numbers. Rhythm-channel seeds 31/24 therefore resolve
+to MIDI 43/36. The separate melodic-percussion table already contains MIDI
+pitches, including 96/99 for Short/Long Whistle; an internal-note limit of 95
+must not be applied directly to these MIDI values.
