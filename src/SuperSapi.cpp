@@ -85,7 +85,8 @@ void OPLSynth::SapiRhythmVolume(int drum) {
     static const BYTE op[5] = {4,5,2,0,1};
     static const BYTE slot[5] = {0x13,0x14,0x12,0x15,0x11};
     BYTE channel = sapiDrumChannel[drum]; if (channel >= 16) return;
-    int amplitude = sapiDrumVelocity[drum]*m_curVol[channel]*m_iExpThres[channel]/(127*127);
+    // CS:0C64..0C7D combines the halves of CC7 and note velocity.
+    int amplitude = ((sapiDrumVelocity[drum]>>1)+(m_curVol[channel]>>1))*m_iExpThres[channel]/127;
     int orig = SapiRhythmOperators[op[drum]][1];
     int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
     if (attenuation > 63) attenuation = 63;
@@ -97,10 +98,12 @@ void OPLSynth::SapiVolume(BYTE channel) {
             (channel != 0xff && m_Voice[v].bChannel != channel)) continue;
         const SapiVoice &sv = sapiVoice[v]; BYTE ch = m_Voice[v].bChannel;
         for (int op = 0; op < 2; ++op) {
-            int amplitude = m_Voice[v].bVelocity;
-            // Driver flags allow either operator to ignore note velocity.
-            if (sv.packed[op*5+4] & (op ? 2 : 4)) amplitude = 127;
-            amplitude = amplitude*m_curVol[ch]*m_iExpThres[ch]/(127*127);
+            int amplitude = (m_Voice[v].bVelocity>>1)+(m_curVol[ch]>>1);
+            // Both flags belong to the carrier (CS:19F6,1A02,1A41).
+            // They bypass the combined CC7/velocity value, not just velocity.
+            if (sv.packed[9] & (op ? 2 : 4)) amplitude = 127;
+            // Retain the plugin's expression controller after the driver rule.
+            amplitude = amplitude*m_iExpThres[ch]/127;
             int orig = sv.patch.op[op].bAt40;
             int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
             if (attenuation > 63) attenuation = 63;

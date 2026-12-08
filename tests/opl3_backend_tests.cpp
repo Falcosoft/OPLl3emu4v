@@ -168,7 +168,54 @@ static void test_sapi_pitch_fields() {
         }
     }
 }
+// Compare each audible operator against an independently programmed SBI
+// with the TL calculated from the original driver's half-sum and flag rules.
+static void test_sapi_volume() {
+    const int velocity[]={64,100,127,127};
+    const int cc7[]={100,100,64,127};
+    for(int engine=0;engine<3;++engine) for(int role=0;role<2;++role)
+    for(int flags=0;flags<=6;flags+=2) for(int pair=0;pair<4;++pair)
+    for(int expression=0;expression<=127;expression+=127) {
+        opl3emu_context actual=opl3emu_create_context(NULL),reference=opl3emu_create_context(NULL);
+        opl3emu_init(actual,49716);opl3emu_init(reference,49716);
+        CHECK(opl3emu_setemulator(actual,engine)&&opl3emu_setemulator(reference,engine));
+        BYTE raw[76]={0};
+        for(int op=0;op<4;++op) {
+            raw[op*14+1]=1;raw[op*14+3]=15;raw[op*14+5]=1;raw[op*14+7]=5;
+            raw[op*14+8]=(op==(role?0:1))?0:63;
+        }
+        raw[12]=role?0:1;raw[16]=flags>>1;
+        sapi_packet(actual,0,raw);midi(actual,0xc0,0);
+        midi(actual,0xb0,7,cc7[pair]);midi(actual,0xb0,11,expression);
+        midi(actual,0x90,69,velocity[pair]);
+        int amplitude=(velocity[pair]>>1)+(cc7[pair]>>1);
+        if(flags&(role?4:2))amplitude=127;
+        amplitude=amplitude*expression/127;
+        int tl=63-(63*amplitude+1)/127;
+        Bit8u sbi[11]={0x21,0x21,63,63,0xf0,0xf0,5,5,0,0,0};
+        sbi[role?2:3]=(Bit8u)tl;sbi[10]=role?1:0;
+        opl3emu_setpatch_sbi(reference,5,0,sbi,11);opl3emu_setbank(reference,5);
+        midi(reference,0xc0,0);midi(reference,0xb0,7,127);midi(reference,0x90,69,127);
+        std::vector<short> aa=render(actual,16384),bb=render(reference,16384);
+        double energyA=0,energyB=0;
+        for(unsigned i=4096;i<aa.size();++i) {energyA+=double(aa[i])*aa[i];energyB+=double(bb[i])*bb[i];}
+        // Different physical channel allocation can shift phase by a sample;
+        // compare steady carrier power tightly enough to detect one TL step.
+        if(expression==0) {
+            // At maximum TL, DAC quantization/noise depends on channel slot.
+            CHECK(*std::max_element(aa.begin()+4096,aa.end())<64);
+            CHECK(*std::min_element(aa.begin()+4096,aa.end())>-64);
+        } else {
+            if (energyA<energyB*0.97 || energyA>energyB*1.03)
+                std::fprintf(stderr,"volume engine=%d role=%d flags=%d pair=%d TL=%d power %.0f/%.0f\n",engine,role,flags,pair,tl,energyA,energyB);
+            CHECK(energyA>=energyB*0.97 && energyA<=energyB*1.03);
+        }
+        opl3emu_free_context(actual);opl3emu_free_context(reference);
+    }
+    std::puts("Super SAPI volume: independent carrier/modulator TL references passed in all backends.");
+}
 static void test_super_sapi() {
+    test_sapi_volume();
     test_sapi_pitch_fields();
     BYTE bank[128*76];
     CHECK(opl3emu_get_sapibank(NULL,bank,sizeof(bank))==0);

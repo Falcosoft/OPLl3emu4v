@@ -40,3 +40,11 @@ CS:0BDA loads the depth lookup using packed byte 23; CS:0BE6 copies bytes 24/25
 as the phase increment. CS:1329..133E scales signed layer detuning at 2 cents
 per unit. These fields must not be interchanged: that produces large slow pitch
 sweeps on programs including Percussive Organ, Rock Organ and Slap Bass.
+
+Volume interpretation follows CS:0C64..0C7D: halve CC7 and velocity separately,
+then add them (the maximum is 126). CS:19F6..1A41 reads both operator velocity
+flags from the carrier and can replace this combined value with 127. CS:1783
+maps it to the operator TL. The plugin retains its expression controller and
+master attenuation after these driver rules. This preserves the driver's
+CC7/velocity curve, including its non-muting CC7=0 behavior; use expression,
+master volume or All Sound Off to silence it.
