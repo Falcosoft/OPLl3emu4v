@@ -214,7 +214,71 @@ static void test_sapi_volume() {
     }
     std::puts("Super SAPI volume: independent carrier/modulator TL references passed in all backends.");
 }
+static void test_sapi_two_op_default() {
+    BYTE bank[128*76],expected[128*76];
+    for(int engine=0;engine<3;++engine) {
+        opl3emu_context a=opl3emu_create_context(NULL),b=opl3emu_create_context(NULL);
+        opl3emu_init(a,49716);opl3emu_init(b,49716);
+        CHECK(opl3emu_setemulator(a,engine)&&opl3emu_setemulator(b,engine));
+        opl3emu_setbank(a,4);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==0);
+        for(int p=0;p<128;++p) sapi_packet(b,p,SapiTwoOp[p]);
+        CHECK(opl3emu_getbank(b)==4);
+        // The default must sound exactly like uploading the original 2-op set.
+        for(int p=0;p<128;++p) {
+            opl3emu_boardreset(a);opl3emu_boardreset(b);
+            midi(a,0xc0,p);midi(b,0xc0,p);
+            midi(a,0x90,60,127);midi(b,0x90,60,127);
+            CHECK(opl3emu_getactivevoicecount(a)==1);
+            CHECK(render(a,8192)==render(b,8192));
+        }
+        // Compare percussion with identical chip histories in fresh contexts.
+        opl3emu_free_context(a);opl3emu_free_context(b);
+        a=opl3emu_create_context(NULL);b=opl3emu_create_context(NULL);
+        opl3emu_init(a,49716);opl3emu_init(b,49716);
+        CHECK(opl3emu_setemulator(a,engine)&&opl3emu_setemulator(b,engine));
+        opl3emu_setbank(a,3);opl3emu_setbank(b,4);
+        for(int note=35;note<=81;++note) {
+            opl3emu_boardreset(a);opl3emu_boardreset(b);
+            midi(a,0x99,note,127);midi(b,0x99,note,127);
+            // DOSBox rhythm noise uses the process-wide C random generator.
+            std::srand(1);const std::vector<short> da=render(a,8192);
+            std::srand(1);const std::vector<short> db=render(b,8192);
+            CHECK(da==db);
+        }
+        // One valid upload selects bank 4 and replaces only its addressed program.
+        sapi_packet(a,0,SapiFactory[0]);CHECK(opl3emu_getbank(a)==4);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==sizeof(bank));
+        std::memcpy(expected,SapiTwoOp,sizeof(expected));
+        std::memcpy(expected,SapiFactory[0],76);
+        CHECK(!std::memcmp(bank,expected,sizeof(bank)));
+        CHECK(opl3emu_get_sapibank(b,bank,sizeof(bank))==0);
+        opl3emu_setbank(a,3);opl3emu_setbank(a,4);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,expected,sizeof(bank)));
+        // Explicit reset clears uploads, retains bank selection, and restores 2-op.
+        CHECK(opl3emu_set_sapibank(a,NULL,0));CHECK(opl3emu_getbank(a)==4);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==0);
+        opl3emu_init(a,44100);opl3emu_init(b,44100);
+        opl3emu_setbank(a,4);opl3emu_setbank(b,4);
+        midi(a,0xc0,0);midi(b,0xc0,0);midi(a,0x90,60,127);midi(b,0x90,60,127);
+        CHECK(opl3emu_getactivevoicecount(a)==1);
+        CHECK(render(a,8192)==render(b,8192));
+        // Bank-state import/export also accepts a fully uploaded 4-op set.
+        CHECK(opl3emu_set_sapibank(a,(const BYTE *)SapiFactory,sizeof(bank)));
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,SapiFactory,sizeof(bank)));
+        opl3emu_boardreset(a);midi(a,0xc0,0);midi(a,0x90,60,127);
+        CHECK(opl3emu_getactivevoicecount(a)==2);
+        opl3emu_init(a,96000);opl3emu_setbank(a,4);
+        CHECK(opl3emu_get_sapibank(a,bank,sizeof(bank))==sizeof(bank));
+        CHECK(!std::memcmp(bank,SapiFactory,sizeof(bank)));
+        opl3emu_free_context(a);opl3emu_free_context(b);
+    }
+    std::puts("Super SAPI: 2-op defaults, percussion, partial uploads, reset and bank-state transfer passed.");
+}
 static void test_super_sapi() {
+    test_sapi_two_op_default();
     test_sapi_volume();
     test_sapi_pitch_fields();
     BYTE bank[128*76];

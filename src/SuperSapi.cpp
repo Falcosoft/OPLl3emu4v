@@ -24,7 +24,7 @@ int OPLSynth::GetSapiBank(BYTE *data, int length) const {
 }
 bool OPLSynth::SetSapiBank(const BYTE *data, int length) {
     if (!data && length == 0) {
-        memcpy(sapiBank, SapiFactory, sizeof(sapiBank)); sapiUploaded = false; return true;
+        memcpy(sapiBank, SapiTwoOp, sizeof(sapiBank)); sapiUploaded = false; return true;
     }
     if (!data || length != sizeof(sapiBank)) return false;
     memcpy(sapiBank, data, sizeof(sapiBank)); sapiUploaded = true; return true;

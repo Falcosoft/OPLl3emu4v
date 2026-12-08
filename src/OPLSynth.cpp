@@ -1228,7 +1228,7 @@ Init(int samplerate)
   sampleRate = samplerate;
   LFOConst = (0.00025 * (FSAMP / samplerate)) * 3.14159265358979323846;
   if (!sapiReady) {
-      memcpy(sapiBank, SapiFactory, sizeof(sapiBank));
+      memcpy(sapiBank, SapiTwoOp, sizeof(sapiBank));
       sapiReady = true; sapiUploaded = false;
   }
   selectedBank = 0;

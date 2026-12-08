@@ -53,9 +53,10 @@ static void test_percussion(int engine,int bank,int rate) {
     s.BoardReset();s.m_DRUMCHANNEL|=1; // Existing GS/XG multi-drum channel state.
     midi(s,0x99,36,127);midi(s,0x90,42,127);midi(s,0x91,60,127);
     render(s,256);midi(s,0xb9,123);
-    CHECK(s.GetActiveVoiceCount()==3); // One hardware drum and two melodic layers.
+    const int melodicLayers=bank==4?1:2; // The default upload bank now uses 2-op patches.
+    CHECK(s.GetActiveVoiceCount()==1+melodicLayers); // One hardware drum plus the melodic note.
     CHECK((s.registerShadow[0xbd]&31)==1);
-    midi(s,0xb0,123);CHECK(s.GetActiveVoiceCount()==2);
+    midi(s,0xb0,123);CHECK(s.GetActiveVoiceCount()==melodicLayers);
     midi(s,0xb1,123);CHECK(s.GetActiveVoiceCount()==0);
     // A hit begun while muted and an already sounding hit must both become
     // digitally silent after the backend's small buffered/resampling delay.

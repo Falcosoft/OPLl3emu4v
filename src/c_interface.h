@@ -50,7 +50,7 @@ OPL3EMU_EXPORT int opl3emu_getemulator(opl3emu_context context);
 OPL3EMU_EXPORT int opl3emu_getbank(opl3emu_context context);
 /* Query/copy a private uploaded bank (9728 bytes), or 0 if no upload exists. */
 OPL3EMU_EXPORT int opl3emu_get_sapibank(opl3emu_context context, BYTE *data, int length);
-/* NULL/0 resets the uploaded bank to factory data without selecting it. */
+/* NULL/0 resets the uploaded bank to OPL32OP.MID data without selecting it. */
 OPL3EMU_EXPORT int opl3emu_set_sapibank(opl3emu_context context, const BYTE *data, int length);
 
 

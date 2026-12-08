@@ -71,9 +71,14 @@ drum events can trigger. This does not change the old banks' rendering.
 Supported download: `F0 03 30 01 09 pp <152 nibbles> F7` (159 bytes). Each packet
 replaces one of 128 instruments, preserving all 76 decoded bytes, including names
 and modulation settings. Invalid lengths/nibbles/programs are ignored atomically.
-Accepted uploads select bank 4, whose initial contents are the factory bank.
-OPL32OP.MID and OPL34OP.MID are both supported; the 2-op set's muted second layer
-is not allocated. Fixed banks are never overwritten by these uploads.
+Bank 4 starts with the 128 two-operator instruments from OPL32OP.MID,
+while bank 3 retains the factory OPL34OP.MID instruments. The second layer
+of each default bank-4 instrument is muted and is not allocated, allowing
+up to 15 melodic notes per unit before melodic drums consume channels.
+Both banks use the same fixed percussion data.
+Accepted uploads automatically select bank 4 and replace only the addressed
+instrument; all other programs retain their current contents. OPL32OP.MID
+and OPL34OP.MID are both supported. Fixed banks are never overwritten.
 This implements instrument downloads, not the complete Voyetra SysEx command set.
 
 The uploaded bank is private to each context and survives `opl3emu_init`, while
@@ -81,9 +86,10 @@ MIDI voices/controllers are reset normally. `opl3emu_getbank` returns the select
 bank. `opl3emu_get_sapibank(context, data, capacity)` returns 9728 after an upload,
 or 0 if no private upload exists; NULL/short storage only queries the size.
 `opl3emu_set_sapibank(context, data, 9728)` restores those bytes without selecting
-a bank; NULL/0 resets the private bank to factory contents. The plugin copies
+a bank; NULL/0 resets the private bank to the OPL32OP.MID two-operator set. The plugin copies
 this state to a newly enabled second unit and stores it in an optional VSP1
 chunk extension. Old chunks remain readable; no-upload chunks retain 28 bytes.
+Switching bank selections does not clear uploads.
 
 This is instrument-bank playback in the plugin's MIDI framework, not a
 bit-exact port of every controller, voice-stealing and timing behavior in the

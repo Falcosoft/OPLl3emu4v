@@ -33,6 +33,13 @@ Percussion patches, pitch/mapping tables, six shared rhythm-operator settings
 and the software-LFO depth lookup table are from the same supplied driver's data segment.
 The driver requests its periodic 10 ms multimedia timer at CS:0646.
 
+The initial/reset upload bank contains all 128 canonical 76-byte records
+decoded from the supplied OPL32OP.MID, with high nibble before low nibble
+in each instrument-download packet. The decoded 9728-byte bank SHA256 is
+`d0ae27f0740ba9be13b87278ff2f499c510b2f68d811d75806477f27eec6e451`.
+This is the original two-operator set, not a modified copy of the four-operator
+factory set. Both use the same fixed driver percussion tables.
+
 The original driver executable and MIDI files are not included in this repository.
 
 Modulation-field interpretation is verified against the driver instructions:
