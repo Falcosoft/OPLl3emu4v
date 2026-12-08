@@ -10,6 +10,9 @@ __pycache__/
 /vs2005/tools/
 /vs2005/Win32/
 /vs2005/x64/
+/Release/
+/x64/Release/
 *.ncb
 *.suo
+*.aps
 *.vcproj.*.user

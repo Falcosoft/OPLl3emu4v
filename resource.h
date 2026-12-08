@@ -1,6 +1,7 @@
 //{{NO_DEPENDENCIES}}
 // Microsoft Visual C++ generated include file.
-// Used by opl3emu1.rc
+// Used by opl3emu.rc
+//
 
 // Next default values for new objects
 // 
