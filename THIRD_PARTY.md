@@ -51,10 +51,14 @@ sweeps on programs including Percussive Organ, Rock Organ and Slap Bass.
 Volume interpretation follows CS:0C64..0C7D: halve CC7 and velocity separately,
 then add them (the maximum is 126). CS:19F6..1A41 reads both operator velocity
 flags from the carrier and can replace this combined value with 127. CS:1783
-maps it to the operator TL. The plugin retains its expression controller and
-master attenuation after these driver rules. This preserves the driver's
-CC7/velocity curve, including its non-muting CC7=0 behavior; use expression,
-master volume or All Sound Off to silence it.
+maps it to the operator TL. The plugin interprets these flags as velocity-only
+bypasses: a flagged operator uses effective velocity 127, then adds half CC7
+as usual. This preserves the patch-defined velocity behavior while allowing
+CC7 to affect every operator. Modulator-only flags do not disable the
+carrier's velocity response, as in the bass and cello patches. The original
+instrument data and other flags are retained. Expression and master attenuation
+are applied afterward. The half-sum curve still has non-muting CC7=0 behavior;
+use expression, master volume or All Sound Off to silence it.
 
 Percussion pitch conversion distinguishes the driver's internal notes (MIDI
 minus 12) from MIDI note numbers. Rhythm-channel seeds 31/24 therefore resolve

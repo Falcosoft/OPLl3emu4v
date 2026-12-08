@@ -81,6 +81,15 @@ instrument; all other programs retain their current contents. OPL32OP.MID
 and OPL34OP.MID are both supported. Fixed banks are never overwritten.
 This implements instrument downloads, not the complete Voyetra SysEx command set.
 
+Super SAPI volume uses `(effectiveVelocity >> 1) + (CC7 >> 1)`, followed by
+expression and master attenuation. Each operator's bypass flag replaces only
+its velocity input with 127; CC7 remains effective regardless of the flag.
+Thus the organ carriers can ignore velocity, while bass/cello patches with
+modulator-only flags retain velocity-sensitive carriers. The bank data and
+other flags are unchanged. The half-sum curve is retained: CC7=0 alone does
+not fully mute a sounding note. Use expression, master volume or All Sound
+Off when silence is required.
+
 The uploaded bank is private to each context and survives `opl3emu_init`, while
 MIDI voices/controllers are reset normally. `opl3emu_getbank` returns the selected
 bank. `opl3emu_get_sapibank(context, data, capacity)` returns 9728 after an upload,

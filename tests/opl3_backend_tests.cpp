@@ -169,12 +169,12 @@ static void test_sapi_pitch_fields() {
     }
 }
 // Compare each audible operator against an independently programmed SBI
-// with the TL calculated from the original driver's half-sum and flag rules.
+// with the TL calculated from the half-sum and velocity-only bypass flags.
 static void test_sapi_volume() {
-    const int velocity[]={64,100,127,127};
-    const int cc7[]={100,100,64,127};
+    const int velocity[]={64,100,127,127,127,32};
+    const int cc7[]={100,100,64,127,0,127};
     for(int engine=0;engine<3;++engine) for(int role=0;role<2;++role)
-    for(int flags=0;flags<=6;flags+=2) for(int pair=0;pair<4;++pair)
+    for(int flags=0;flags<=6;flags+=2) for(int pair=0;pair<6;++pair)
     for(int expression=0;expression<=127;expression+=127) {
         opl3emu_context actual=opl3emu_create_context(NULL),reference=opl3emu_create_context(NULL);
         opl3emu_init(actual,49716);opl3emu_init(reference,49716);
@@ -188,8 +188,8 @@ static void test_sapi_volume() {
         sapi_packet(actual,0,raw);midi(actual,0xc0,0);
         midi(actual,0xb0,7,cc7[pair]);midi(actual,0xb0,11,expression);
         midi(actual,0x90,69,velocity[pair]);
-        int amplitude=(velocity[pair]>>1)+(cc7[pair]>>1);
-        if(flags&(role?4:2))amplitude=127;
+        const int effectiveVelocity=(flags&(role?4:2))?127:velocity[pair];
+        int amplitude=(effectiveVelocity>>1)+(cc7[pair]>>1);
         amplitude=amplitude*expression/127;
         int tl=63-(63*amplitude+1)/127;
         Bit8u sbi[11]={0x21,0x21,63,63,0xf0,0xf0,5,5,0,0,0};
@@ -213,6 +213,39 @@ static void test_sapi_volume() {
         opl3emu_free_context(actual);opl3emu_free_context(reference);
     }
     std::puts("Super SAPI volume: independent carrier/modulator TL references passed in all backends.");
+}
+static double sapi_organ_power(int engine,int bankMode,int program,int cc7,int velocity,bool heldChange) {
+    opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,49716);
+    CHECK(opl3emu_setemulator(c,engine));
+    opl3emu_setbank(c,bankMode==0?3:4);
+    if(bankMode==2)sapi_packet(c,program,SapiFactory[program]);
+    midi(c,0xc0,program);midi(c,0xb0,7,heldChange?127:cc7);
+    midi(c,0x90,60,velocity);render(c,8192);
+    if(heldChange)midi(c,0xb0,7,cc7);
+    const std::vector<short> audio=render(c,16384);
+    double power=0;
+    for(unsigned i=4096;i<audio.size();++i)power+=double(audio[i])*audio[i];
+    opl3emu_free_context(c);return power;
+}
+static void test_sapi_organ_volume() {
+    // Stock organs: Hammond, Percussive, Rock and Church. Exercise the fixed
+    // 4-op set, default 2-op set, and original 4-op instrument downloads.
+    for(int engine=0;engine<3;++engine)for(int mode=0;mode<3;++mode)
+    for(int program=16;program<=19;++program) {
+        const double full=sapi_organ_power(engine,mode,program,127,127,false);
+        const double held=sapi_organ_power(engine,mode,program,0,127,true);
+        const double initial=sapi_organ_power(engine,mode,program,0,127,false);
+        const double soft=sapi_organ_power(engine,mode,program,127,32,false);
+        CHECK(full>0);
+        if(held>=full*0.8||initial>=full*0.8)
+            std::fprintf(stderr,"organ CC7 engine=%d mode=%d program=%d power %.0f/%.0f/%.0f\n",engine,mode,program,full,held,initial);
+        CHECK(held<full*0.8);CHECK(initial<full*0.8);
+        if(mode==1)CHECK(soft<full*0.8); // The 2-op set has no bypass flags.
+        else if(program==16||program==19)CHECK(soft==full);
+        // Percussive/Rock organ carriers ignore velocity; their unflagged
+        // first-layer modulators can still change the timbre slightly.
+    }
+    std::puts("Super SAPI organs: CC7 sensitivity and patch-defined velocity behavior passed in all backends/banks.");
 }
 static void test_sapi_two_op_default() {
     BYTE bank[128*76],expected[128*76];
@@ -278,6 +311,7 @@ static void test_sapi_two_op_default() {
     std::puts("Super SAPI: 2-op defaults, percussion, partial uploads, reset and bank-state transfer passed.");
 }
 static void test_super_sapi() {
+    test_sapi_organ_volume();
     test_sapi_two_op_default();
     test_sapi_volume();
     test_sapi_pitch_fields();

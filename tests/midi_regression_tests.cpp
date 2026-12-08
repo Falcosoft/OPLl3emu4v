@@ -105,9 +105,44 @@ static void test_reset_controllers(int engine,int bank) {
     }
     delete p;
 }
+static OPLSynth *sapi_volume_probe(int engine,int program,int velocity) {
+    OPLSynth *s=new OPLSynth();s->Init(49716);s->SetEmulator(engine);s->SetBank(3);
+    midi(*s,0xc0,program);midi(*s,0xb0,7,127);midi(*s,0x90,60,velocity);
+    return s;
+}
+static void test_operator_velocity_roles(int engine) {
+    const int programs[]={16,17,18,19,33,34,35,36,37,42};
+    for(unsigned i=0;i<sizeof(programs)/sizeof(programs[0]);++i) {
+        const int program=programs[i];
+        OPLSynth *full=sapi_volume_probe(engine,program,127);
+        OPLSynth *soft=sapi_volume_probe(engine,program,32);
+        OPLSynth *quiet=sapi_volume_probe(engine,program,127);
+        midi(*quiet,0xb0,7,0); // CC7 must update already held notes.
+        int first=-1;
+        for(int v=0;v<18;++v)if(full->m_Voice[v].bOn) {
+            if(first<0)first=v;
+            const int carrier=0x40+gw2OpOffset[v][1];
+            const int loudTL=full->registerShadow[carrier]&63;
+            CHECK((quiet->registerShadow[carrier]&63)>loudTL);
+            if(program<=19)CHECK(soft->registerShadow[carrier]==full->registerShadow[carrier]);
+        }
+        CHECK(first>=0);
+        if(program>=33) {
+            // These bass/cello patches intentionally fix modulation depth,
+            // while their unflagged carriers retain note-velocity dynamics.
+            const int modulator=0x40+gw2OpOffset[first][0];
+            const int carrier=0x40+gw2OpOffset[first][1];
+            CHECK((full->sapiVoice[first].packed[9]&6)==4);
+            CHECK(soft->registerShadow[modulator]==full->registerShadow[modulator]);
+            CHECK((soft->registerShadow[carrier]&63)>(full->registerShadow[carrier]&63));
+        }
+        delete full;delete soft;delete quiet;
+    }
+}
 int main() {
     const int rates[]={44100,49716,96000};
     for(int e=0;e<3;++e) {
+        test_operator_velocity_roles(e);
         for(int bank=3;bank<=4;++bank) for(int r=0;r<3;++r) test_percussion(e,bank,rates[r]);
         for(int bank=0;bank<6;++bank)test_reset_controllers(e,bank);
     }
