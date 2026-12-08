@@ -44,7 +44,7 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
-				AdditionalIncludeDirectories="./src;./vs2005/compat"
+				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)src"
 				PreprocessorDefinitions="WIN32;_DEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				MinimalRebuild="true"
 				BasicRuntimeChecks="3"
@@ -120,7 +120,7 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
-				AdditionalIncludeDirectories="./src;./vs2005/compat"
+				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)src"
 				PreprocessorDefinitions="WIN32;_DEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				MinimalRebuild="true"
 				BasicRuntimeChecks="3"
@@ -197,7 +197,7 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				EnableIntrinsicFunctions="true"
-				AdditionalIncludeDirectories="./src;./vs2005/compat"
+				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)src"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				RuntimeLibrary="0"
 				EnableFunctionLevelLinking="true"
@@ -277,7 +277,7 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				EnableIntrinsicFunctions="true"
-				AdditionalIncludeDirectories="./src;./vs2005/compat"
+				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)src"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
 				RuntimeLibrary="0"
 				EnableFunctionLevelLinking="true"
@@ -372,6 +372,14 @@
 			Filter="h;hpp;hxx;hm;inl;inc;xsd"
 			UniqueIdentifier="{93995380-89BD-4b04-88EB-625FBE52EBFB}"
 			>
+			<File
+				RelativePath=".\vs2005\compat\stdbool.h"
+				>
+			</File>
+			<File
+				RelativePath=".\vs2005\compat\stdint.h"
+				>
+			</File>
 			<File
 				RelativePath=".\src\c_interface.h"
 				>

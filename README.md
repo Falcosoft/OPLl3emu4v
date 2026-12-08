@@ -26,7 +26,9 @@ boundaries retain interpolation state. No additional 3x native-ESFM gain is used
 
 Build the existing `opl3emu_sol.sln` in VS 2005 (Release | Win32 or x64). The two
 ESFMu C files are compiled as C++ with scoped compatibility headers in
-`vs2005/compat`; all other sources retain their original settings.
+`vs2005/compat`, the same location used by the native ESFM branch. The project
+uses `$(ProjectDir)vs2005\compat` in every configuration and lists both headers
+in Solution Explorer; all other sources retain their original settings.
 The x64 compiler/tools must be installed for an x64 build.
 
 The solution and project format, compiler target and build configurations are
