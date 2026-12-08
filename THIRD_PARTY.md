@@ -30,7 +30,13 @@ records at driver file offset 0x3E4C (3328 bytes). The table SHA256 is
 `32cbe88e82bae1cf25673b76fccaeb9d9e380a3076fa175fea7e027010be6380`.
 The canonical 76-byte records retain the original names and modulation fields.
 Percussion patches, pitch/mapping tables, six shared rhythm-operator settings
-and the software-LFO rate table are from the same supplied driver's data segment.
+and the software-LFO depth lookup table are from the same supplied driver's data segment.
 The driver requests its periodic 10 ms multimedia timer at CS:0646.
 
 The original driver executable and MIDI files are not included in this repository.
+
+Modulation-field interpretation is verified against the driver instructions:
+CS:0BDA loads the depth lookup using packed byte 23; CS:0BE6 copies bytes 24/25
+as the phase increment. CS:1329..133E scales signed layer detuning at 2 cents
+per unit. These fields must not be interchanged: that produces large slow pitch
+sweeps on programs including Percussive Organ, Rock Organ and Slap Bass.

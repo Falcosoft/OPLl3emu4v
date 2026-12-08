@@ -126,7 +126,9 @@ void OPLSynth::SapiPitch(int v) {
     }
     if (sv.flags&1) wave = -wave;
     BYTE ch = m_Voice[v].bChannel;
-    double note = sv.pitchNote + sv.detune/25.0 + wave*(double)sv.depth/(16.0*8192.0*25.0);
+    // CS:1329..133E adds signed detune in the high word before >>4.
+    // The result is in units of 8192 per 1/25 semitone: 2 cents/detune unit.
+    double note = sv.pitchNote + sv.detune/50.0 + wave*(double)sv.depth/(16.0*8192.0*25.0);
     // Keep the existing optional MIDI modulation behavior, evaluated at the control rate.
     long wheel = (long)floor(0.5 + m_bModWheel[ch]*32*sin(LFOConst*m_dwCurSample));
     if (note < 0) note = 0; if (note > 127) note = 127;
@@ -154,7 +156,10 @@ void OPLSynth::SapiStart(BYTE note, BYTE channel, BYTE velocity, const BYTE *pac
     sv.group=group; sv.pitchNote=note; sv.gate=1; memcpy(sv.packed,packed+layer*11,11);
     sv.detune=(signed char)packed[layer*11+10];
     sv.flags=packed[22]&15; sv.mode=(packed[22]>>(4+layer*2))&3;
-    sv.speed=SapiLfoSpeeds[packed[23]&127]; sv.depth=(short)(packed[24]|(packed[25]<<8));
+    // Driver CS:0BDA maps byte 23 through the depth table; bytes 24/25
+    // are the 16-bit phase increment (CS:0BE6), applied every 10 ms.
+    sv.depth=SapiModDepthTable[packed[23]&127];
+    sv.speed=(WORD)(packed[24]|(packed[25]<<8));
     if (sv.flags&8) for (int other=0; other<NUM2VOICES; ++other) {
         if(other!=chosen && sapiVoice[other].group && m_Voice[other].bChannel==channel) {
             sv.phase=sapiVoice[other].phase; break;
@@ -171,7 +176,7 @@ void OPLSynth::SapiStart(BYTE note, BYTE channel, BYTE velocity, const BYTE *pac
     mv.dwTime=m_dwCurTime++;mv.bOn=1;
     noteStruct start=sv.patch;
     // Program the chip while silent, then apply the complete layer pitch and levels.
-    WORD f=MIDINote2FNum(note+sv.detune/25.0,channel,0);
+    WORD f=MIDINote2FNum(note+sv.detune/50.0,channel,0);
     start.bAtA0[0]=(BYTE)f;start.bAtB0[0]=(f>>8)|0x20;
     for(int op=0;op<2;++op) start.op[op].bAt40=(start.op[op].bAt40&192)|63;
     FMNote(chosen,&start); SapiPitch(chosen); SapiVolume(channel);

@@ -115,7 +115,61 @@ static void sapi_packet(opl3emu_context c, int program, const BYTE *raw) {
     for(int i=0;i<76;++i) {message[6+2*i]=raw[i]>>4;message[7+2*i]=raw[i]&15;}
     message[158]=0xf7;opl3emu_playsysex(c,message,sizeof(message));
 }
+// Retain the real bank's pitch fields while using a pure carrier, so that
+// the fundamental can be measured without organ harmonics or bass envelopes.
+static void sapi_pitch_probe(opl3emu_context c, int program, int detune) {
+    BYTE raw[76]; std::memcpy(raw,SapiFactory[program],sizeof(raw));
+    std::memset(raw,0,56);
+    for(int op=0;op<4;++op) {
+        raw[op*14+1]=1;raw[op*14+3]=15;raw[op*14+5]=1;raw[op*14+7]=5;
+        raw[op*14+8]=op==1?0:63;
+    }
+    raw[12]=1;raw[26]=(BYTE)detune;
+    sapi_packet(c,0,raw);midi(c,0xc0,0);midi(c,0xb0,7,127);midi(c,0x90,69,127);
+}
+static double window_pitch(const std::vector<short>& s,int first,int end,int rate) {
+    double a=0,b=0;int crossings=0;
+    for(int i=first;i+1<end;++i) {
+        double x=s[2*i],y=s[2*i+2];
+        if(x<0&&y>=0) {b=i-x/(y-x);if(!crossings++)a=b;}
+    }
+    CHECK(crossings>5);return rate*(crossings-1)/(b-a);
+}
+static void test_sapi_pitch_fields() {
+    const int programs[]={17,18,36,37}; // Zero-based: organs and both slap basses.
+    for(int engine=0;engine<3;++engine) {
+        for(int p=0;p<4;++p) {
+            opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,49716);
+            CHECK(opl3emu_setemulator(c,engine));
+            sapi_pitch_probe(c,programs[p],(signed char)SapiFactory[programs[p]][26]);
+            const std::vector<short> audio=render(c,49716*6);
+            std::vector<double> hz;
+            const int window=1989; // 40 ms, enough to resolve the real fast modulation.
+            for(int start=4972;start+window<49716*6;start+=window)
+                hz.push_back(window_pitch(audio,start,start+window,49716));
+            double sum=0;for(unsigned i=0;i<hz.size();++i)sum+=hz[i];
+            const double center=sum/hz.size();int cycles=0;
+            for(unsigned i=1;i<hz.size();++i) if(hz[i-1]<center&&hz[i]>=center)++cycles;
+            double lo=*std::min_element(hz.begin(),hz.end()),hi=*std::max_element(hz.begin(),hz.end());
+            // Correct depth stays close to A440; it still modulates rapidly.
+            // The reversed fields drift by many semitones and complete <1 cycle.
+            CHECK(lo>433&&hi<447);CHECK(hi-lo>1);CHECK(cycles>20);
+            std::printf("SAPI %d backend %d: %.2f..%.2f Hz, %d modulation cycles\n",programs[p],engine,lo,hi,cycles);
+            opl3emu_free_context(c);
+        }
+        // Static detuning is 2 cents per signed unit, not 4 cents.
+        for(int sign=-1;sign<=1;sign+=2) {
+            opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,49716);
+            CHECK(opl3emu_setemulator(c,engine));sapi_pitch_probe(c,0,sign*50);
+            const std::vector<short> audio=render(c,49716);
+            double hz=window_pitch(audio,4972,49716,49716);
+            double expected=440*std::pow(2.0,sign/12.0);CHECK(std::fabs(hz-expected)<1);
+            opl3emu_free_context(c);
+        }
+    }
+}
 static void test_super_sapi() {
+    test_sapi_pitch_fields();
     BYTE bank[128*76];
     CHECK(opl3emu_get_sapibank(NULL,bank,sizeof(bank))==0);
     CHECK(!opl3emu_set_sapibank(NULL,bank,sizeof(bank)));
