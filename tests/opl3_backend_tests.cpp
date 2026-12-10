@@ -141,6 +141,84 @@ static void sapi_packet(opl3emu_context c, int program, const BYTE *raw) {
     for(int i=0;i<76;++i) {message[6+2*i]=raw[i]>>4;message[7+2*i]=raw[i]&15;}
     message[158]=0xf7;opl3emu_playsysex(c,message,sizeof(message));
 }
+static void test_sapi_bank_switch() {
+    const int rates[]={44100,49716,96000};
+    for(int engine=0;engine<4;++engine) for(int r=0;r<3;++r)
+    for(int source=0;source<6;++source) for(int target=3;target<=4;++target)
+    for(int pending=0;pending<2;++pending) {
+        if(source==target)continue;
+        opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,rates[r]);
+        CHECK(opl3emu_setemulator(c,engine));
+        Bit8u sbi[11]={0x21,0x21,63,0,0xf0,0xf0,1,1,0,0,0};
+        opl3emu_setpatch_sbi(c,5,0,sbi,11);opl3emu_setbank(c,source);
+        // Occupy channels 6..8, whose melodic envelopes become rhythm
+        // envelopes on entry to SAPI. Include writes not yet rendered.
+        for(int note=60;note<69;++note)midi(c,0x90,note,127);
+        if(!pending)render(c,2048);
+        if(source==3||source==4) {
+            midi(c,0x99,42,127);
+            if(!pending)render(c,64);
+        }
+        midi(c,0xc0,37); // Bank selection must retain the MIDI program.
+        opl3emu_setbank(c,target);CHECK(opl3emu_getbank(c)==target);
+        CHECK(opl3emu_getpatch(c,0)==37);CHECK(opl3emu_getactivevoicecount(c)==0);
+        const std::vector<short> stopped=render(c,4096);
+        // Nuked OPL3 can retain a few DAC LSBs with idle output routes.
+        // A stale full-level drum envelope produces thousands of LSBs.
+        CHECK(*std::max_element(stopped.begin(),stopped.end())<=32);
+        CHECK(*std::min_element(stopped.begin(),stopped.end())>=-32);
+        midi(c,0x90,60,127);CHECK(audible(render(c,4096)));
+        opl3emu_setbank(c,target);CHECK(opl3emu_getactivevoicecount(c)>0);
+        opl3emu_free_context(c);
+    }
+    std::puts("Super SAPI bank changes: no stale melodic/drum envelopes or queued hits in all backends/rates.");
+}
+static void test_sapi_master_volume() {
+    const WORD master[]={0,4,10,20};
+    for(int engine=0;engine<4;++engine) for(int additive=0;additive<2;++additive)
+    for(int level=0;level<4;++level) {
+        opl3emu_context actual=opl3emu_create_context(NULL),reference=opl3emu_create_context(NULL);
+        opl3emu_init(actual,49716);opl3emu_init(reference,49716);
+        CHECK(opl3emu_setemulator(actual,engine)&&opl3emu_setemulator(reference,engine));
+        BYTE raw[76]={0};
+        for(int op=0;op<4;++op) {
+            raw[op*14+1]=(op&1)?1:2; // Different frequencies expose modulation-depth changes.
+            raw[op*14+3]=15;raw[op*14+5]=1;raw[op*14+7]=5;
+            raw[op*14+8]=op==0?12:(op==1?3:63);
+        }
+        raw[12]=additive?0:1;
+        sapi_packet(actual,0,raw);midi(actual,0xc0,0);
+        midi(actual,0xb0,7,127);opl3emu_setvolume(actual,master[level]);
+        midi(actual,0x90,69,127);
+        // Independent legacy-SBI reference: reproduce SAPI's full-velocity
+        // TL values, then let its existing carrier-only master rule apply.
+        Bit8u sbi[11]={0x22,0x21,0,0,0xf0,0xf0,5,5,0,0,0};
+        sbi[2]=(Bit8u)(63-((63-12)*126+1)/127);
+        sbi[3]=(Bit8u)(63-((63-3)*126+1)/127);sbi[10]=(Bit8u)additive;
+        opl3emu_setpatch_sbi(reference,5,0,sbi,11);opl3emu_setbank(reference,5);
+        midi(reference,0xc0,0);midi(reference,0xb0,7,127);
+        opl3emu_setvolume(reference,master[level]);midi(reference,0x90,69,127);
+        std::vector<short> aa=render(actual,16384),bb=render(reference,16384);
+        double energyA=0,energyB=0;
+        for(unsigned i=4096;i<aa.size();++i) {energyA+=double(aa[i])*aa[i];energyB+=double(bb[i])*bb[i];}
+        // Channel allocation can shift phase by one sample. Steady power
+        // still identifies accidental attenuation of an FM modulator.
+        if(energyA<energyB*0.97||energyA>energyB*1.03)
+            std::fprintf(stderr,"SAPI master engine=%d additive=%d attenuation=%d power %.0f/%.0f\n",engine,additive,master[level],energyA,energyB);
+        CHECK(energyA>=energyB*0.97&&energyA<=energyB*1.03);
+        // Updating a held note must produce the same levels as starting at
+        // that volume, and maximum attenuation must still mute completely.
+        opl3emu_setvolume(actual,0);render(actual,128);
+        opl3emu_setvolume(actual,master[level]);aa=render(actual,16384);
+        energyA=0;
+        for(unsigned i=4096;i<aa.size();++i)energyA+=double(aa[i])*aa[i];
+        CHECK(energyA>=energyB*0.97&&energyA<=energyB*1.03);
+        opl3emu_setvolume(actual,50);render(actual,128);
+        CHECK(!audible(render(actual,512),0));
+        opl3emu_free_context(actual);opl3emu_free_context(reference);
+    }
+    std::puts("Super SAPI master: FM modulation depth, additive outputs and mute passed in all backends.");
+}
 // Retain the real bank's pitch fields while using a pure carrier, so that
 // the fundamental can be measured without organ harmonics or bass envelopes.
 static void sapi_pitch_probe(opl3emu_context c, int program, int detune) {
@@ -194,8 +272,8 @@ static void test_sapi_pitch_fields() {
         }
     }
 }
-// Compare each audible operator against an independently programmed SBI
-// with the TL calculated from the half-sum and velocity-only bypass flags.
+// Compare the original velocity curve/flags against an independent SBI,
+// with channel volume and expression applied only to output operators.
 static void test_sapi_volume() {
     const int velocity[]={64,100,127,127,127,32};
     const int cc7[]={100,100,64,127,0,127};
@@ -215,27 +293,23 @@ static void test_sapi_volume() {
         midi(actual,0xb0,7,cc7[pair]);midi(actual,0xb0,11,expression);
         midi(actual,0x90,69,velocity[pair]);
         const int effectiveVelocity=(flags&(role?4:2))?127:velocity[pair];
-        int amplitude=(effectiveVelocity>>1)+(cc7[pair]>>1);
-        amplitude=amplitude*expression/127;
+        int amplitude=(effectiveVelocity>>1)+63;
         int tl=63-(63*amplitude+1)/127;
         Bit8u sbi[11]={0x21,0x21,63,63,0xf0,0xf0,5,5,0,0,0};
         sbi[role?2:3]=(Bit8u)tl;sbi[10]=role?1:0;
         opl3emu_setpatch_sbi(reference,5,0,sbi,11);opl3emu_setbank(reference,5);
-        midi(reference,0xc0,0);midi(reference,0xb0,7,127);midi(reference,0x90,69,127);
+        midi(reference,0xc0,0);midi(reference,0xb0,7,cc7[pair]);
+        midi(reference,0xb0,11,expression);midi(reference,0x90,69,127);
         std::vector<short> aa=render(actual,16384),bb=render(reference,16384);
         double energyA=0,energyB=0;
         for(unsigned i=4096;i<aa.size();++i) {energyA+=double(aa[i])*aa[i];energyB+=double(bb[i])*bb[i];}
-        // Different physical channel allocation can shift phase by a sample;
-        // compare steady carrier power tightly enough to detect one TL step.
-        if(expression==0) {
-            // At maximum TL, DAC quantization/noise depends on channel slot.
-            CHECK(*std::max_element(aa.begin()+4096,aa.end())<64);
-            CHECK(*std::min_element(aa.begin()+4096,aa.end())>-64);
-        } else {
-            if (energyA<energyB*0.97 || energyA>energyB*1.03)
-                std::fprintf(stderr,"volume engine=%d role=%d flags=%d pair=%d TL=%d power %.0f/%.0f\n",engine,role,flags,pair,tl,energyA,energyB);
-            CHECK(energyA>=energyB*0.97 && energyA<=energyB*1.03);
-        }
+        // Different channel slots can shift phase and quiet DAC noise. CC11
+        // zero follows the legacy attenuation table, rather than a hard mute.
+        double rmsA=std::sqrt(energyA/(aa.size()-4096));
+        double rmsB=std::sqrt(energyB/(bb.size()-4096));
+        if (std::fabs(rmsA-rmsB)>(std::max)(4.0,rmsB*0.03))
+            std::fprintf(stderr,"volume engine=%d role=%d flags=%d pair=%d TL=%d power %.0f/%.0f\n",engine,role,flags,pair,tl,energyA,energyB);
+        CHECK(std::fabs(rmsA-rmsB)<=(std::max)(4.0,rmsB*0.03));
         opl3emu_free_context(actual);opl3emu_free_context(reference);
     }
     std::puts("Super SAPI volume: independent carrier/modulator TL references passed in all backends.");
@@ -337,6 +411,8 @@ static void test_sapi_two_op_default() {
     std::puts("Super SAPI: 2-op defaults, percussion, partial uploads, reset and bank-state transfer passed.");
 }
 static void test_super_sapi() {
+    test_sapi_bank_switch();
+    test_sapi_master_volume();
     test_sapi_organ_volume();
     test_sapi_two_op_default();
     test_sapi_volume();
@@ -358,7 +434,14 @@ static void test_super_sapi() {
             opl3emu_boardreset(a);opl3emu_boardreset(b);
             midi(a,0xc0,p);midi(b,0xc0,p);midi(a,0x90,60,127);midi(b,0x90,60,127);
             std::vector<short> sa=render(a,8192),sb=render(b,8192);
-            CHECK(sa==sb);CHECK(audible(sa,0));
+            CHECK(sa==sb);
+            if(!audible(sa,0)) {
+                // A clean envelope reset exposes the genuine slow attack of
+                // patches such as Seashore, instead of a previous note's tail.
+                sa=render(a,49716*2);sb=render(b,49716*2);
+                CHECK(sa==sb);
+            }
+            CHECK(audible(sa,0));
         }
         for(int note=35;note<=81;++note) {
             opl3emu_boardreset(a);midi(a,0x99,note,127);CHECK(audible(render(a,8192),0));

@@ -1,5 +1,7 @@
 // Voyetra Super SAPI bank support for the OPL3 MIDI wrapper.
 // Local implementation based on inspection of the supplied Windows driver.
+// Original Super SAPI velocity curve and bypass flags.
+// CC7/CC11/master use the traditional-bank attenuation on output operators only.
 #include <math.h>
 #include "OPLSynth.h"
 #include "SuperSapiData.h"
@@ -83,6 +85,15 @@ void OPLSynth::SapiRhythmRouting() {
     }
 }
 void OPLSynth::SapiSetupRhythm() {
+    // A key-off or TL=63 does not erase the previous envelope. Restoring
+    // drum TLs on channels 6..8 would expose a melodic release as a loud hit.
+    // Reset the selected renderer (including pending writes/resampling),
+    // then restore the stopped register image without changing MIDI state.
+    if (emulator == 0) dosbox_Miniport.adlib_init(sampleRate);
+    else if (emulator == 1) OPL3_Reset(&nuked_Miniport, sampleRate);
+    else if (emulator == 2) ResetESFMu();
+    else ResetCQM();
+    RestoreRegisters();
     // The original Super SAPI bank uses OPL rhythm channels 6/7/8 for its
     // bass drum, snare and cymbals, and melodic patches for the other GM drums.
     static const BYTE slot[6] = {0x15,0x11,0x12,0x10,0x13,0x14};
@@ -109,11 +120,12 @@ void OPLSynth::SapiRhythmVolume(int drum) {
     static const BYTE op[5] = {4,5,2,0,1};
     static const BYTE slot[5] = {0x13,0x14,0x12,0x15,0x11};
     BYTE channel = sapiDrumChannel[drum]; if (channel >= 16) return;
-    // CS:0C64..0C7D combines the halves of CC7 and note velocity.
-    int amplitude = ((sapiDrumVelocity[drum]>>1)+(m_curVol[channel]>>1))*m_iExpThres[channel]/127;
+    // Preserve the driver's velocity response at full channel/expression
+    // level, then apply CC7/CC11/master separately to the audible operator.
+    int amplitude = (sapiDrumVelocity[drum]>>1)+63;
     int orig = SapiRhythmOperators[op[drum]][1];
-    int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
-    if (attenuation > 63) attenuation = 63;
+    BYTE velocityLevel = (BYTE)(63-((63-(orig&63))*amplitude+1)/127);
+    int attenuation = CalcVolume(velocityLevel,channel,127,1,4);
     Write(AD_LEVEL+slot[drum],(orig&192)|attenuation);
 }
 void OPLSynth::SapiVolume(BYTE channel) {
@@ -124,15 +136,18 @@ void OPLSynth::SapiVolume(BYTE channel) {
         const SapiVoice &sv = sapiVoice[v]; BYTE ch = m_Voice[v].bChannel;
         for (int op = 0; op < 2; ++op) {
             // Both operator flags are stored in the carrier record. Bypass
-            // only velocity for a flagged operator; CC7 remains effective.
+            // only velocity for a flagged operator; CC7/CC11 remain effective.
             int velocity = m_Voice[v].bVelocity;
             if (sv.packed[9] & (op ? 2 : 4)) velocity = 127;
-            int amplitude = (velocity>>1)+(m_curVol[ch]>>1);
-            // Retain the plugin's expression controller after the driver rule.
-            amplitude = amplitude*m_iExpThres[ch]/127;
+            // Keep the original velocity curve with CC7/CC11 at full level.
+            // Volume/expression must not alter this modulation-depth value.
+            int amplitude = (velocity>>1)+63;
             int orig = sv.patch.op[op].bAt40;
-            int attenuation = 63-((63-(orig&63))*amplitude+1)/127 + m_wSynthAttenL*2;
-            if (attenuation > 63) attenuation = 63;
+            BYTE velocityLevel = (BYTE)(63-((63-(orig&63))*amplitude+1)/127);
+            // A velocity of 127 adds zero legacy velocity attenuation here:
+            // only CC7/CC11/master are added, and only on audible outputs.
+            BYTE mode = (BYTE)((sv.patch.bAtC0[0]&1)*2+4);
+            int attenuation = CalcVolume(velocityLevel,ch,127,(BYTE)op,mode);
             Write(AD_LEVEL+gw2OpOffset[v][op],(orig&192)|attenuation);
         }
         Write(AD_FEEDBACK+(v<9?v:v+0x100-9),sv.patch.bAtC0[0]&CalcStereoMask(ch));

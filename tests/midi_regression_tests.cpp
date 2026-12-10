@@ -99,7 +99,8 @@ static void test_reset_controllers(int engine,int bank) {
     CHECK(render(s,4096)>64); // Held note recovers without a new Note On.
     // CC121 also restores expression for each hardware rhythm operator.
     if(bank==3||bank==4) {
-        s.BoardReset();midi(s,0x99,42,127);std::memcpy(levels,s.registerShadow,sizeof(levels));
+        s.BoardReset();midi(s,0xb9,7,100);midi(s,0x99,42,127);
+        std::memcpy(levels,s.registerShadow,sizeof(levels));
         midi(s,0xb9,11,0);midi(s,0xb9,121);
         CHECK(s.registerShadow[0x51]==levels[0x51]);
     }
