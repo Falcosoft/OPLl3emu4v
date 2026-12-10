@@ -185,12 +185,27 @@ void OPLSynth::SapiPitch(int v) {
 }
 void OPLSynth::SapiStart(BYTE note, BYTE channel, BYTE velocity, const BYTE *packed, int layer, DWORD group) {
     // Allocate whole notes. Reclaim both layers of a stolen note together.
-    int chosen = -1; DWORD oldest = 0xffffffff;
+    int chosen = -1, sustained = -1, own = -1;
+    DWORD oldest = 0xffffffff, oldestSustained = 0xffffffff, oldestOwn = 0xffffffff;
+    DWORD ownGroups[NUM2VOICES]; int ownCount = 0; bool freeSlot = false;
     for (int v = 0; v < NUM2VOICES; ++v) {
         if (v>=6 && v<=8) continue;
         if (sapiVoice[v].group == group) continue;
-        if (!m_Voice[v].bOn && !m_Voice[v].bSusHeld) { chosen=v; break; }
+        if (!m_Voice[v].bOn && !m_Voice[v].bSusHeld) { chosen=v; freeSlot=true; break; }
         if (m_Voice[v].dwTime < oldest) { oldest=m_Voice[v].dwTime; chosen=v; }
+        if (!m_Voice[v].bOn && m_Voice[v].bSusHeld && m_Voice[v].dwTime < oldestSustained) {
+            oldestSustained=m_Voice[v].dwTime; sustained=v;
+        }
+        if (m_Voice[v].bChannel == channel) {
+            bool seen = false;
+            for(int i=0;i<ownCount;++i)if(ownGroups[i]==sapiVoice[v].group)seen=true;
+            if(!seen)ownGroups[ownCount++]=sapiVoice[v].group;
+            if(m_Voice[v].dwTime<oldestOwn) {oldestOwn=m_Voice[v].dwTime;own=v;}
+        }
+    }
+    if(!freeSlot) {
+        if(sustained>=0)chosen=sustained;
+        else if(own>=0&&ownCount>3)chosen=own;
     }
     if (chosen < 0) return;
     DWORD victim = sapiVoice[chosen].group;

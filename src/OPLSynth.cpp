@@ -836,7 +836,7 @@ SetVolume
 //
 // inputs
 //      BYTE    bChannel - channel number to alter
-//      BYTE    bPan     - 0-47 for left, 81-127 for right, or somewhere in the middle.
+//      BYTE    bPan     - MIDI pan value; switching points depend on the bank.
 //
 // returns - none
 //
@@ -847,10 +847,11 @@ void
 OPLSynth::
 SetPan(BYTE bChannel, BYTE bPan)
 {
-    /* change the pan level */
-    if (bPan > (64 + 16))
+    m_curPan[bChannel] = bPan;
+    // Voyetra uses 0-31 / 32-95 / 96-127; retain ESS thresholds elsewhere.
+    if (bPan >= (IsSapi() ? 96 : 81))
             m_bStereoMask[bChannel] = 0xef;      /* let only right channel through */
-    else if (bPan < (64 - 16))
+    else if (bPan < (IsSapi() ? 32 : 48))
             m_bStereoMask[bChannel] = 0xdf;      /* let only left channel through */
     else
             m_bStereoMask[bChannel] = 0xff;      /* let both channels */
@@ -1174,6 +1175,7 @@ BoardReset()
     {
         m_bChanAtten[i] = 4;
         m_bStereoMask[i] = 0xff;
+        m_curPan[i] = 64;
 		m_iExpThres[i] = 127;    // CC11 = max
 		m_curVol[i] = 100;       // CC7 = 100
 
@@ -1355,6 +1357,8 @@ SetBank(int bankNum)
         for (int v = 0; v < NUM2VOICES; ++v) m_Voice[v].bChannel = 0xff;
         memset(sapiVoice, 0, sizeof(sapiVoice));
         selectedBank = bankNum; sapiControlLeft = 0;
+        // Reinterpret the retained CC10 values using the new bank's thresholds.
+        for (int ch = 0; ch < 16; ++ch) SetPan((BYTE)ch, m_curPan[ch]);
         if (IsSapi()) { SapiSetupRhythm(); return; }
         Write(AD_DRUM, 0xc0);
     }

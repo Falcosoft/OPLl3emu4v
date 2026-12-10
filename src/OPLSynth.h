@@ -248,6 +248,7 @@ private:
   BYTE    m_iBendRange[16];  /* Bend range as dictated by CC100=0, CC101=0,CC6=n, where n= +/- range of semitones */
   BYTE    m_bModWheel[16];   /* Modulation wheel setting */
   BYTE    m_iExpThres[16];   /* 0 to 127 expression value */
+  BYTE    m_curPan[16];      /* CC10 value retained across bank changes */
   BYTE    m_curVol[16];      /* Volume control */
   BYTE    m_bPatch[16];   /* patch number mapped to */
   BYTE    m_bSustain[16];   /* Is sustain in effect on this channel? */
