@@ -200,7 +200,8 @@
 				WholeProgramOptimization="false"
 				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
-				RuntimeLibrary="0"
+				RuntimeLibrary="2"
+				BufferSecurityCheck="false"
 				EnableFunctionLevelLinking="true"
 				FloatingPointModel="2"
 				PrecompiledHeaderThrough=""
@@ -218,9 +219,11 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
+				AdditionalDependencies="msvcrt.lib"
 				OutputFile="$(OutDir)\opl3emu4v.dll"
 				Version="1.0.0"
 				LinkIncremental="1"
+				AdditionalLibraryDirectories="./x86"
 				GenerateDebugInformation="true"
 				SubSystem="2"
 				OptimizeReferences="2"
@@ -281,7 +284,8 @@
 				WholeProgramOptimization="false"
 				AdditionalIncludeDirectories="./src;./vs2005/compat"
 				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS;_USRDLL;MM_WIN32DRV_EXPORTS"
-				RuntimeLibrary="0"
+				RuntimeLibrary="2"
+				BufferSecurityCheck="false"
 				EnableFunctionLevelLinking="true"
 				FloatingPointModel="2"
 				PrecompiledHeaderThrough=""
@@ -299,8 +303,10 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
+				AdditionalDependencies="msvcrt.lib"
 				OutputFile="$(OutDir)\opl3emu4v.dll"
 				LinkIncremental="1"
+				AdditionalLibraryDirectories="./x64"
 				GenerateDebugInformation="true"
 				SubSystem="2"
 				OptimizeReferences="2"
@@ -460,9 +466,12 @@
 				RelativePath=".\src\opl3.cpp"
 				>
 			</File>
-			<File RelativePath=".\src\SuperSapi.cpp" />
 			<File
 				RelativePath=".\src\OPLSynth.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\src\SuperSapi.cpp"
 				>
 			</File>
 		</Filter>
@@ -480,6 +489,10 @@
 				>
 			</File>
 			<File
+				RelativePath=".\src\Nuked-CQM\cqm.h"
+				>
+			</File>
+			<File
 				RelativePath=".\src\opl.h"
 				>
 			</File>
@@ -487,8 +500,6 @@
 				RelativePath=".\src\opl3.h"
 				>
 			</File>
-			<File RelativePath=".\src\SuperSapiData.h" />
-			<File RelativePath=".\src\Nuked-CQM\cqm.h" />
 			<File
 				RelativePath=".\src\OPLSynth.h"
 				>
@@ -507,6 +518,10 @@
 			</File>
 			<File
 				RelativePath=".\src\stdafx.h"
+				>
+			</File>
+			<File
+				RelativePath=".\src\SuperSapiData.h"
 				>
 			</File>
 			<File
