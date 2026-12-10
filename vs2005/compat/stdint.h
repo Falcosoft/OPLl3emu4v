@@ -9,6 +9,7 @@ typedef signed short int16_t;
 typedef unsigned short uint16_t;
 typedef signed int int32_t;
 typedef unsigned int uint32_t;
+typedef unsigned int uint_fast32_t;
 #ifdef _MSC_VER
 typedef signed __int64 int64_t;
 typedef unsigned __int64 uint64_t;

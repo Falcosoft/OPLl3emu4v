@@ -35,16 +35,41 @@ static double pitch(const std::vector<short>& s,int rate) {
     return rate*(crossings-1)/(last-first);
 }
 static void test_super_sapi();
+static void test_cqm_key_edges() {
+    const int rates[]={44100,49716,96000};
+    for(int r=0;r<3;++r) for(int encoding=0;encoding<2;++encoding) {
+        opl3emu_context c=opl3emu_create_context(NULL);
+        opl3emu_init(c,rates[r]);CHECK(opl3emu_setemulator(c,3));
+        Bit8u sbi[11]={0x21,0x21,63,0,0xf0,0xf0,5,5,0,0,0};
+        opl3emu_setpatch_sbi(c,5,0,sbi,sizeof(sbi));opl3emu_setbank(c,5);
+        // Reset/control batches must not hide a zero-tick note. Both MIDI
+        // Note Off encodings must leave a real key-on sample in the chip.
+        for(int i=0;i<16;++i)opl3emu_boardreset(c);
+        midi(c,0xc0,0);midi(c,0x90,69,127);
+        if(encoding)midi(c,0x90,69,0);else midi(c,0x80,69);
+        CHECK(audible(render(c,4096)));
+        // A live CC10 pan change still uses the shared MIDI engine.
+        opl3emu_boardreset(c);midi(c,0xb0,10,0);midi(c,0x90,69,127);
+        render(c,512);std::vector<short> left=render(c,2048);
+        int peakLeft=0,peakRight=0;
+        for(unsigned i=0;i<left.size();i+=2) {
+            peakLeft=(std::max)(peakLeft,std::abs(int(left[i])));
+            peakRight=(std::max)(peakRight,std::abs(int(left[i+1])));
+        }
+        CHECK(peakLeft>64&&peakRight==0);
+        opl3emu_free_context(c);
+    }
+}
 int main() {
     CHECK(opl3emu_getemulator(NULL)==-1);
     CHECK(opl3emu_setemulator(NULL,2)==0);
     const int rates[]={44100,49716,96000};
-    for(int e=0;e<3;++e) for(int r=0;r<3;++r) {
+    for(int e=0;e<4;++e) for(int r=0;r<3;++r) {
         opl3emu_context a=opl3emu_create_context(NULL),b=opl3emu_create_context(NULL);
         opl3emu_init(a,rates[r]);opl3emu_init(b,rates[r]);
         CHECK(opl3emu_getemulator(a)==0);
         CHECK(opl3emu_setemulator(a,e)&&opl3emu_setemulator(b,e));
-        CHECK(!opl3emu_setemulator(a,-1)&&!opl3emu_setemulator(a,3));
+        CHECK(!opl3emu_setemulator(a,-1)&&!opl3emu_setemulator(a,4));
         CHECK(opl3emu_getemulator(a)==e);
         sine(a);sine(b);
         midi(a,0x90,69,127);midi(b,0x90,69,127);
@@ -71,9 +96,9 @@ int main() {
     }
     // Exercise every stock melodic patch and GM drum in OPL-compatible mode.
     // These are the original OPL3 banks, without installing native ESS banks.
-    for (int bank=0;bank<3;++bank) {
+    for (int engine=2;engine<=3;++engine) for (int bank=0;bank<3;++bank) {
         opl3emu_context stock=opl3emu_create_context(NULL);
-        opl3emu_init(stock,49716);CHECK(opl3emu_setemulator(stock,2));
+        opl3emu_init(stock,49716);CHECK(opl3emu_setemulator(stock,engine));
         opl3emu_setbank(stock,bank);
         for (int program=0;program<128;++program) {
             opl3emu_boardreset(stock);midi(stock,0xc0,program);
@@ -95,7 +120,7 @@ int main() {
     }
     opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,49716);sine(c);
     midi(c,0xc0,40);
-    for(int round=0;round<3;++round) for(int e=0;e<3;++e) {
+    for(int round=0;round<3;++round) for(int e=0;e<4;++e) {
         CHECK(opl3emu_setemulator(c,e));CHECK(opl3emu_getpatch(c,0)==40);
         CHECK(opl3emu_getactivevoicecount(c)==0);
         CHECK(!audible(render(c,256))); // No frozen tails revive after switching.
@@ -106,7 +131,8 @@ int main() {
     CHECK(opl3emu_setemulator(c,0));CHECK(opl3emu_getemulator(c)==0);
     opl3emu_free_context(c);
     test_super_sapi();
-    std::puts("OPL3: three backends, sample rates, fragmentation, modulation and switching passed.");
+    test_cqm_key_edges();
+    std::puts("OPL3: four backends, sample rates, fragmentation, modulation and switching passed.");
 }
 
 #include "SuperSapiData.h"
@@ -137,7 +163,7 @@ static double window_pitch(const std::vector<short>& s,int first,int end,int rat
 }
 static void test_sapi_pitch_fields() {
     const int programs[]={17,18,36,37}; // Zero-based: organs and both slap basses.
-    for(int engine=0;engine<3;++engine) {
+    for(int engine=0;engine<4;++engine) {
         for(int p=0;p<4;++p) {
             opl3emu_context c=opl3emu_create_context(NULL);opl3emu_init(c,49716);
             CHECK(opl3emu_setemulator(c,engine));
@@ -173,7 +199,7 @@ static void test_sapi_pitch_fields() {
 static void test_sapi_volume() {
     const int velocity[]={64,100,127,127,127,32};
     const int cc7[]={100,100,64,127,0,127};
-    for(int engine=0;engine<3;++engine) for(int role=0;role<2;++role)
+    for(int engine=0;engine<4;++engine) for(int role=0;role<2;++role)
     for(int flags=0;flags<=6;flags+=2) for(int pair=0;pair<6;++pair)
     for(int expression=0;expression<=127;expression+=127) {
         opl3emu_context actual=opl3emu_create_context(NULL),reference=opl3emu_create_context(NULL);
@@ -230,7 +256,7 @@ static double sapi_organ_power(int engine,int bankMode,int program,int cc7,int v
 static void test_sapi_organ_volume() {
     // Stock organs: Hammond, Percussive, Rock and Church. Exercise the fixed
     // 4-op set, default 2-op set, and original 4-op instrument downloads.
-    for(int engine=0;engine<3;++engine)for(int mode=0;mode<3;++mode)
+    for(int engine=0;engine<4;++engine)for(int mode=0;mode<3;++mode)
     for(int program=16;program<=19;++program) {
         const double full=sapi_organ_power(engine,mode,program,127,127,false);
         const double held=sapi_organ_power(engine,mode,program,0,127,true);
@@ -249,7 +275,7 @@ static void test_sapi_organ_volume() {
 }
 static void test_sapi_two_op_default() {
     BYTE bank[128*76],expected[128*76];
-    for(int engine=0;engine<3;++engine) {
+    for(int engine=0;engine<4;++engine) {
         opl3emu_context a=opl3emu_create_context(NULL),b=opl3emu_create_context(NULL);
         opl3emu_init(a,49716);opl3emu_init(b,49716);
         CHECK(opl3emu_setemulator(a,engine)&&opl3emu_setemulator(b,engine));
@@ -318,7 +344,7 @@ static void test_super_sapi() {
     BYTE bank[128*76];
     CHECK(opl3emu_get_sapibank(NULL,bank,sizeof(bank))==0);
     CHECK(!opl3emu_set_sapibank(NULL,bank,sizeof(bank)));
-    for(int engine=0;engine<3;++engine) {
+    for(int engine=0;engine<4;++engine) {
         opl3emu_context a=opl3emu_create_context(NULL),b=opl3emu_create_context(NULL);
         opl3emu_init(a,49716);opl3emu_init(b,49716);
         CHECK(opl3emu_setemulator(a,engine)&&opl3emu_setemulator(b,engine));

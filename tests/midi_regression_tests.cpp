@@ -141,7 +141,7 @@ static void test_operator_velocity_roles(int engine) {
 }
 int main() {
     const int rates[]={44100,49716,96000};
-    for(int e=0;e<3;++e) {
+    for(int e=0;e<4;++e) {
         test_operator_velocity_roles(e);
         for(int bank=3;bank<=4;++bank) for(int r=0;r<3;++r) test_percussion(e,bank,rates[r]);
         for(int bank=0;bank<6;++bank)test_reset_controllers(e,bank);

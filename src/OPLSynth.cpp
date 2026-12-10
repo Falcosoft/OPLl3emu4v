@@ -1252,7 +1252,8 @@ Init(int samplerate)
 
   dosbox_Miniport.adlib_init(samplerate);	
   OPL3_Reset(&nuked_Miniport, samplerate);
-  ResetESFMu();  
+  ResetESFMu();
+  ResetCQM();
 
   BoardReset();
 
@@ -1520,6 +1521,7 @@ OPLSynth::Write(Bit16u reg, Bit8u v)
     OPL3_WriteReg(&nuked_Miniport, reg, v);
     dosbox_Miniport.adlib_write(reg, v);
     if (emulator == 2) ESFM_write_reg_buffered_fast(&esfmu_Miniport, reg, v);
+    if (emulator == 3) WriteCQM(reg, v);
 }
 
 void
@@ -1533,16 +1535,69 @@ OPLSynth::ResetESFMu()
 }
 
 void
+OPLSynth::ResetCQM()
+{
+    // Keep OPL pitch/envelope timing independent of the host sample rate.
+    // CQM owns its interpolation and buffered-write state per chip.
+    CQM_Reset(&cqm_Miniport, sampleRate, 49716);
+    memset(cqmKeyTime, 0, sizeof(cqmKeyTime));
+    memset(cqmKeyValue, 0, sizeof(cqmKeyValue));
+    cqmKeyValid = 0;
+}
+
+void
+OPLSynth::WriteCQM(Bit16u reg, Bit8u value)
+{
+    // Queue at the current native sample instead of adding the upstream
+    // two-sample delay to every write. MIDI resets/TL batches must not build
+    // up tens of milliseconds of latency before a mute or a new note.
+    cqm_t &chip = cqm_Miniport;
+    cqm_writebuf &entry = chip.writebuf[chip.writebuf_last];
+    if (entry.reg & 0x200) {
+        // Same bounded-ring overflow policy as CQM_WriteRegBuffered.
+        CQM_WriteReg(&chip, entry.reg & 0x1ff, entry.data);
+        chip.writebuf_cur = (chip.writebuf_last + 1) % CQM_WRITEBUF_SIZE;
+        chip.writebuf_samplecnt = entry.time;
+    }
+    uint64_t time = chip.writebuf_samplecnt;
+    if (time < chip.writebuf_lasttime) time = chip.writebuf_lasttime;
+    int key = -1;
+    BYTE mask = 0x20;
+    if ((reg & 0xff) >= 0xb0 && (reg & 0xff) <= 0xb8)
+        key = (reg & 15) + ((reg & 0x100) ? 9 : 0);
+    else if (reg == AD_DRUM) { key = 18; mask = 0x1f; }
+    if (key >= 0) {
+        const BYTE bits = value & mask;
+        // Opposite edges of a melodic key or hardware-rhythm bit need one
+        // generated sample between them, even for zero-tick MIDI events.
+        if ((cqmKeyValid & (1u << key)) && bits != cqmKeyValue[key] &&
+            chip.writebuf_samplecnt <= cqmKeyTime[key] && time <= cqmKeyTime[key])
+            time = cqmKeyTime[key] + 1;
+        cqmKeyValue[key] = bits;
+        cqmKeyTime[key] = time;
+        cqmKeyValid |= 1u << key;
+    }
+    entry.reg = reg | 0x200;
+    entry.data = value;
+    entry.time = time;
+    chip.writebuf_lasttime = time;
+    chip.writebuf_last = (chip.writebuf_last + 1) % CQM_WRITEBUF_SIZE;
+}
+
+void
 OPLSynth::RestoreRegisters()
 {
     // Enable OPL3 before restoring second-bank and stereo registers.
     if (emulator == 0) dosbox_Miniport.adlib_write(AD_NEW, registerShadow[AD_NEW]);
     else if (emulator == 1) OPL3_WriteReg(&nuked_Miniport, AD_NEW, registerShadow[AD_NEW]);
-    else ESFM_write_reg(&esfmu_Miniport, AD_NEW, registerShadow[AD_NEW]);
+    else if (emulator == 2) ESFM_write_reg(&esfmu_Miniport, AD_NEW, registerShadow[AD_NEW]);
+    else CQM_WriteReg(&cqm_Miniport, AD_NEW, registerShadow[AD_NEW]);
     for (unsigned reg = 0; reg < 512; ++reg) {
         if (emulator == 0) dosbox_Miniport.adlib_write(reg, registerShadow[reg]);
         else if (emulator == 1) OPL3_WriteReg(&nuked_Miniport, reg, registerShadow[reg]);
-        else ESFM_write_reg(&esfmu_Miniport, reg, registerShadow[reg]);
+        else if (emulator == 2) ESFM_write_reg(&esfmu_Miniport, reg, registerShadow[reg]);
+        // Restore a stopped chip immediately, without queueing 512 writes.
+        else CQM_WriteReg(&cqm_Miniport, reg, registerShadow[reg]);
     }
 }
 
@@ -1566,13 +1621,14 @@ OPLSynth::Generate(Bit16s *sndptr, Bit32u numsamples)
                 sndptr[i * 2 + c] = (Bit16s)(esfmuPrevious[c] +
                     (esfmuCurrent[c] - esfmuPrevious[c]) * esfmuPhase);
         }
-    } else dosbox_Miniport.adlib_getsample(sndptr, numsamples);
+    } else if (emulator == 3) CQM_GenerateStream(&cqm_Miniport, sndptr, numsamples);
+    else dosbox_Miniport.adlib_getsample(sndptr, numsamples);
 }
 
 bool
 OPLSynth::SetEmulator(int value)
 {
-    if (value < 0 || value > 2) return false;
+    if (value < 0 || value > 3) return false;
     if (value == emulator) return true;
     AllNotesOff();
     emulator = value;
@@ -1580,7 +1636,8 @@ OPLSynth::SetEmulator(int value)
     // Restore registers without resetting MIDI programs/controllers or the bank.
     if (emulator == 0) dosbox_Miniport.adlib_init(sampleRate);
     else if (emulator == 1) OPL3_Reset(&nuked_Miniport, sampleRate);
-    else ResetESFMu();
+    else if (emulator == 2) ResetESFMu();
+    else ResetCQM();
     RestoreRegisters();
     return true;
 }

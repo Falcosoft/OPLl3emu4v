@@ -65,3 +65,18 @@ minus 12) from MIDI note numbers. Rhythm-channel seeds 31/24 therefore resolve
 to MIDI 43/36. The separate melodic-percussion table already contains MIDI
 pitches, including 96/99 for Short/Long Whistle; an internal-note limit of 95
 must not be applied directly to these MIDI values.
+
+## Nuked CQM provenance
+
+`src/Nuked-CQM/` contains Nuked CQM by Nuke.YKT (copyright 2026),
+upstream version 0.9 beta: https://github.com/nukeykt/Nuked-CQM
+
+Pinned revision: `2c5932071ca1c13ebc7f419a247be1c7ac45da10`
+("fix waveform select masking"). The cqm.c and cqm.h sources are unmodified.
+The original LGPL-2.1-or-later license and contributor acknowledgements
+are preserved alongside them. The scoped VS2005 stdint.h adds uint_fast32_t
+for its stream loop; the VS2005 project compiles cqm.c as C++.
+
+This backend emulates Creative Quadratic Modulation using the existing
+OPL3 MIDI engine and banks. It does not include Creative driver binaries
+or any additional proprietary instrument data.

@@ -9,6 +9,7 @@
 #include "opl.h"
 #include "opl3.h"
 #include "ESFMu/esfm.h"
+#include "Nuked-CQM/cqm.h"
 typedef unsigned char	BYTE;
 typedef unsigned short  WORD;
 typedef unsigned long	DWORD,ULONG;
@@ -176,11 +177,17 @@ private:
   opl3_chip  nuked_Miniport;
   OPL  dosbox_Miniport;
   esfm_chip esfmu_Miniport;
-  int emulator; // 0 = DOSBox, 1 = Nuked, 2 = ESFMu in OPL3 mode.
+  cqm_t cqm_Miniport;
+  uint64_t cqmKeyTime[19];
+  BYTE cqmKeyValue[19];
+  DWORD cqmKeyValid;
+  int emulator; // 0 = DOSBox, 1 = Nuked OPL3, 2 = ESFMu OPL3, 3 = Nuked CQM.
   Bit8u registerShadow[512];
   double esfmuPhase;
   Bit16s esfmuPrevious[2], esfmuCurrent[2];
   void ResetESFMu();
+  void ResetCQM();
+  void WriteCQM(Bit16u reg, Bit8u value);
   void RestoreRegisters();
   patchStruct *glpPatch;
   int selectedBank; // Legacy banks 0..2, Voyetra factory 3, uploaded 4, Custom 5.

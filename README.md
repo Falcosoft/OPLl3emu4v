@@ -2,16 +2,17 @@
 version 2.3
 
 
-ESFMu in OPL3 compatibility mode
---------------------------------
+Selectable OPL3-compatible backends
+-----------------------------------
 
-The `opl3-esfmu` branch adds a third emulator to `opl3emu4v.dll`:
+The `opl3-cqm` branch adds a fourth emulator to `opl3emu4v.dll`:
 
 * 0: DOSBox OPL3 (default)
 * 1: Nuked OPL3
 * 2: ESFMu OPL3
+* 3: Nuked CQM (Creative Quadratic Modulation)
 
-All three use the existing OPL3 MIDI driver, patch banks, SBI/IBK customization,
+All four use the existing OPL3 MIDI driver, shared patch banks, SBI/IBK customization,
 controllers and voice allocation. ESFMu is used in OPL3-compatible mode; the
 standalone native ESFM instrument remains on the `esfm-gm-vsti` branch.
 No separate ESFM DLL or ESS native-mode bank is required here.
@@ -25,15 +26,25 @@ register setup, while retaining the selected bank and MIDI programs/controllers.
 ESFMu renders at 49716 Hz and continuously resamples to the host rate; block
 boundaries retain interpolation state. No additional 3x native-ESFM gain is used.
 
-Build the existing `opl3emu_sol.sln` in VS 2005 (Release | Win32 or x64). The two
-ESFMu C files are compiled as C++ with scoped compatibility headers in
+Nuked CQM uses the same fixed 49716 Hz native rate and keeps its internal
+resampler state across render calls. Each context owns one cqm_t, including
+its buffered register writes. The adapter queues ordinary writes at the current
+native sample, separating opposite key edges by one sample without delaying
+every controller write. Switching cores restores register setup immediately
+on the reset chip. Existing IDs 0..2 retain their meanings.
+No export or bank-sharing change is needed; clients select CQM using ID 3.
+Use the matching plugin from its opl3-cqm branch. Its saved chunks retain
+actual core IDs, while normalized host automation changes to four steps.
+
+Build the existing `opl3emu_sol.sln` in VS 2005 (Release | Win32 or x64). The ESFMu and
+Nuked CQM C files are compiled as C++ with scoped compatibility headers in
 `vs2005/compat`; all other sources retain their original settings.
 The x64 compiler/tools must be installed for an x64 build.
 
 The solution and project format, compiler target and build configurations are
 unchanged. No CMake, newer Visual Studio or additional build system is required.
 Build the plugin with its original Delphi toolchain. The backend tests in
-`tests/` cover all three engines; actual VS2005 and Delphi builds require those
+`tests/` cover all four engines; actual VS2005 and Delphi builds require those
 compilers and have not been performed in the development environment.
 
 ESFMu is by Kagamiin~ and contributors, based on Nuked OPL3 by Nuke.YKT.
@@ -58,7 +69,7 @@ software pitch modulation. Native OPL3 4-op linking remains disabled. The
 original 10 ms control period is implemented in bounded rendering blocks,
 including bank-defined pitch sweeps/waves, shared phases and gated effects.
 Existing banks use their original MIDI/rendering path. The Voyetra bank works
-with DOSBox, Nuked OPL3 and ESFMu in OPL3 compatibility mode.
+with DOSBox, Nuked OPL3, ESFMu in OPL3 compatibility mode and Nuked CQM.
 
 Voyetra uses three chip channels for the five hardware rhythm voices. The
 remaining 15 channels serve the layered melodic instruments and melodic drum

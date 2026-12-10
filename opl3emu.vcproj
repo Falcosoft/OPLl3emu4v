@@ -345,6 +345,42 @@
 				>
 			</File>
 			<File
+				RelativePath=".\src\Nuked-CQM\cqm.c"
+				>
+				<FileConfiguration
+					Name="Debug|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						CompileAs="2"
+					/>
+				</FileConfiguration>
+				<FileConfiguration
+					Name="Debug|x64"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						CompileAs="2"
+					/>
+				</FileConfiguration>
+				<FileConfiguration
+					Name="Release|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						CompileAs="2"
+					/>
+				</FileConfiguration>
+				<FileConfiguration
+					Name="Release|x64"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						CompileAs="2"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
 				RelativePath=".\src\ESFMu\esfm.c"
 				>
 				<FileConfiguration
@@ -452,6 +488,7 @@
 				>
 			</File>
 			<File RelativePath=".\src\SuperSapiData.h" />
+			<File RelativePath=".\src\Nuked-CQM\cqm.h" />
 			<File
 				RelativePath=".\src\OPLSynth.h"
 				>
