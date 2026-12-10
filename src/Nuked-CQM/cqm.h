@@ -51,6 +51,15 @@ typedef struct
 	int32_t mod[2];
 } cqmslot_t;
 
+/* Derived register values; rebuilding them never advances chip state. */
+typedef struct
+{
+    int wf, pmulti, attenuation, phase_inc, vib_inc[3];
+    int sl, sustain_env, rate_sum[4], rate_inc[4], rate_shift[4];
+    int attack_max, egt, con, pan, modshift, no_mod;
+    int dooutput, is4op2, waveshift;
+} cqm_slot_cache;
+
 typedef struct
 {
 	uint8_t regs[256];
@@ -88,6 +97,8 @@ typedef struct
 	uint32_t writebuf_last;
 	uint64_t writebuf_lasttime;
 	cqm_writebuf writebuf[CQM_WRITEBUF_SIZE];
+	cqm_slot_cache cache[48];
+	uint8_t cache_dirty;
 } cqm_t;
 
 

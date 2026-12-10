@@ -72,7 +72,12 @@ must not be applied directly to these MIDI values.
 upstream version 0.9 beta: https://github.com/nukeykt/Nuked-CQM
 
 Pinned revision: `2c5932071ca1c13ebc7f419a247be1c7ac45da10`
-("fix waveform select masking"). The cqm.c and cqm.h sources are unmodified.
+("fix waveform select masking"). Local changes to cqm.c/cqm.h cache decoded
+register-dependent values, precompute fixed slot and envelope-step mappings,
+and use exact fixed-envelope paths for sustain/release-at-zero. The original
+48-slot state progression, integer output, noise timing and pipeline order are
+retained. Cache state is per chip and register writes invalidate it before the
+next generated sample.
 The original LGPL-2.1-or-later license and contributor acknowledgements
 are preserved alongside them. The scoped VS2005 stdint.h adds uint_fast32_t
 for its stream loop; the VS2005 project compiles cqm.c as C++.

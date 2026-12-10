@@ -1,0 +1,8 @@
+EXPORTS
+ CQM_TestSize
+ CQM_Reset
+ CQM_WriteReg
+ CQM_WriteRegBuffered
+ CQM_Generate
+ CQM_GenerateResampled
+ CQM_GenerateStream

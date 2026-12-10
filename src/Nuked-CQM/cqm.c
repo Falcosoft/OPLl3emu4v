@@ -23,6 +23,10 @@
  *      org(ogamespec):
  *          Deroute tool
  *
+ * Local bit-identical performance changes by Falcosoft, December 2026.
+ * Register decoding/pitch/routing caches and exact envelope fast paths.
+ * All 48 slot states and the original noise/pipeline scheduling are retained.
+ *
  * version: 0.9 beta
  */
 
@@ -31,72 +35,56 @@
 
 #define RSM_FRAC    10
 
-static const uint8_t regaccess[48][9] = {
-    {0x00, 0xc0, 0xa0, 0xb0, 0x20, 0x00, 0x40, 0x60, 0x80},
-    {0x10, 0xc0, 0xa0, 0xb0, 0x30, 0x10, 0x50, 0x70, 0x90},
-    {0x06, 0xc6, 0xa0, 0xb0, 0x26, 0x06, 0x46, 0x66, 0x86},
-    {0x16, 0xc6, 0xa0, 0xb0, 0x36, 0x16, 0x56, 0x76, 0x96},
-
-    {0x02, 0xc2, 0xa2, 0xb2, 0x22, 0x02, 0x42, 0x62, 0x82},
-    {0x12, 0xc2, 0xa2, 0xb2, 0x32, 0x12, 0x52, 0x72, 0x92},
-    {0x08, 0xc8, 0xa2, 0xb2, 0x28, 0x08, 0x48, 0x68, 0x88},
-    {0x18, 0xc8, 0xa2, 0xb2, 0x38, 0x18, 0x58, 0x78, 0x98},
-
-    {0x04, 0xc4, 0xa4, 0xb4, 0x24, 0x04, 0x44, 0x64, 0x84},
-    {0x14, 0xc4, 0xa4, 0xb4, 0x34, 0x14, 0x54, 0x74, 0x94},
-    {0x0a, 0xca, 0xa4, 0xb4, 0x2a, 0x0a, 0x4a, 0x6a, 0x8a},
-    {0x1a, 0xca, 0xa4, 0xb4, 0x3a, 0x1a, 0x5a, 0x7a, 0x9a},
-
-    {0x06, 0xc6, 0xa6, 0xb6, 0x26, 0x06, 0x46, 0x66, 0x86},
-    {0x16, 0xc6, 0xa6, 0xb6, 0x36, 0x16, 0x56, 0x76, 0x96},
-
-    {0x08, 0xc8, 0xa8, 0xb8, 0x28, 0x08, 0x48, 0x68, 0x88},
-    {0x18, 0xc8, 0xa8, 0xb8, 0x38, 0x18, 0x58, 0x78, 0x98},
-
-    {0x0a, 0xca, 0xaa, 0xba, 0x2a, 0x0a, 0x4a, 0x6a, 0x8a},
-    {0x1a, 0xca, 0xaa, 0xba, 0x3a, 0x1a, 0x5a, 0x7a, 0x9a},
-
-    {0x0c, 0xcc, 0xac, 0xbc, 0x2c, 0x0c, 0x4c, 0x6c, 0x8c},
-    {0x1c, 0xcc, 0xac, 0xbc, 0x3c, 0x1c, 0x5c, 0x7c, 0x9c},
-
-    {0x0e, 0xce, 0xae, 0xbe, 0x2e, 0x0e, 0x4e, 0x6e, 0x8e},
-    {0x1e, 0xce, 0xae, 0xbe, 0x3e, 0x1e, 0x5e, 0x7e, 0x9e},
-
-    {0xd0, 0xe8, 0xe4, 0xe6, 0xd4, 0xd0, 0xd8, 0xdc, 0xe0},
-    {0xd2, 0xe8, 0xe4, 0xe6, 0xd6, 0xd2, 0xda, 0xde, 0xe2},
-
-    {0x01, 0xc1, 0xa1, 0xb1, 0x21, 0x01, 0x41, 0x61, 0x81},
-    {0x11, 0xc1, 0xa1, 0xb1, 0x31, 0x11, 0x51, 0x71, 0x91},
-    {0x07, 0xc7, 0xa1, 0xb1, 0x27, 0x07, 0x47, 0x67, 0x87},
-    {0x17, 0xc7, 0xa1, 0xb1, 0x37, 0x17, 0x57, 0x77, 0x97},
-
-    {0x03, 0xc3, 0xa3, 0xb3, 0x23, 0x03, 0x43, 0x63, 0x83},
-    {0x13, 0xc3, 0xa3, 0xb3, 0x33, 0x13, 0x53, 0x73, 0x93},
-    {0x09, 0xc9, 0xa3, 0xb3, 0x29, 0x09, 0x49, 0x69, 0x89},
-    {0x19, 0xc9, 0xa3, 0xb3, 0x39, 0x19, 0x59, 0x79, 0x99},
-
-    {0x05, 0xc5, 0xa5, 0xb5, 0x25, 0x05, 0x45, 0x65, 0x85},
-    {0x15, 0xc5, 0xa5, 0xb5, 0x35, 0x15, 0x55, 0x75, 0x95},
-    {0x0b, 0xcb, 0xa5, 0xb5, 0x2b, 0x0b, 0x4b, 0x6b, 0x8b},
-    {0x1b, 0xcb, 0xa5, 0xb5, 0x3b, 0x1b, 0x5b, 0x7b, 0x9b},
-
-    {0x07, 0xc7, 0xa7, 0xb7, 0x27, 0x07, 0x47, 0x67, 0x87},
-    {0x17, 0xc7, 0xa7, 0xb7, 0x37, 0x17, 0x57, 0x77, 0x97},
-
-    {0x09, 0xc9, 0xa9, 0xb9, 0x29, 0x09, 0x49, 0x69, 0x89},
-    {0x19, 0xc9, 0xa9, 0xb9, 0x39, 0x19, 0x59, 0x79, 0x99},
-
-    {0x0b, 0xcb, 0xab, 0xbb, 0x2b, 0x0b, 0x4b, 0x6b, 0x8b},
-    {0x1b, 0xcb, 0xab, 0xbb, 0x3b, 0x1b, 0x5b, 0x7b, 0x9b},
-
-    {0x0d, 0xcd, 0xad, 0xbd, 0x2d, 0x0d, 0x4d, 0x6d, 0x8d},
-    {0x1d, 0xcd, 0xad, 0xbd, 0x3d, 0x1d, 0x5d, 0x7d, 0x9d},
-
-    {0x0f, 0xcf, 0xaf, 0xbf, 0x2f, 0x0f, 0x4f, 0x6f, 0x8f},
-    {0x1f, 0xcf, 0xaf, 0xbf, 0x3f, 0x1f, 0x5f, 0x7f, 0x9f},
-
-    {0xd1, 0xe9, 0xe5, 0xe7, 0xd5, 0xd1, 0xd9, 0xdd, 0xe1},
-    {0xd3, 0xe9, 0xe5, 0xe7, 0xd7, 0xd3, 0xdb, 0xdf, 0xe3}
+/* Last five columns: channel, operator, key bit, 4-op mask, primary. */
+static const uint8_t regaccess[48][14] = {
+    {0x00, 0xc0, 0xa0, 0xb0, 0x20, 0x00, 0x40, 0x60, 0x80, 0, 0, 0, 1, 1},
+    {0x10, 0xc0, 0xa0, 0xb0, 0x30, 0x10, 0x50, 0x70, 0x90, 0, 1, 0, 1, 1},
+    {0x06, 0xc6, 0xa0, 0xb0, 0x26, 0x06, 0x46, 0x66, 0x86, 0, 2, 0, 1, 1},
+    {0x16, 0xc6, 0xa0, 0xb0, 0x36, 0x16, 0x56, 0x76, 0x96, 0, 3, 0, 1, 1},
+    {0x02, 0xc2, 0xa2, 0xb2, 0x22, 0x02, 0x42, 0x62, 0x82, 1, 0, 1, 2, 1},
+    {0x12, 0xc2, 0xa2, 0xb2, 0x32, 0x12, 0x52, 0x72, 0x92, 1, 1, 1, 2, 1},
+    {0x08, 0xc8, 0xa2, 0xb2, 0x28, 0x08, 0x48, 0x68, 0x88, 1, 2, 1, 2, 1},
+    {0x18, 0xc8, 0xa2, 0xb2, 0x38, 0x18, 0x58, 0x78, 0x98, 1, 3, 1, 2, 1},
+    {0x04, 0xc4, 0xa4, 0xb4, 0x24, 0x04, 0x44, 0x64, 0x84, 2, 0, 2, 4, 1},
+    {0x14, 0xc4, 0xa4, 0xb4, 0x34, 0x14, 0x54, 0x74, 0x94, 2, 1, 2, 4, 1},
+    {0x0a, 0xca, 0xa4, 0xb4, 0x2a, 0x0a, 0x4a, 0x6a, 0x8a, 2, 2, 2, 4, 1},
+    {0x1a, 0xca, 0xa4, 0xb4, 0x3a, 0x1a, 0x5a, 0x7a, 0x9a, 2, 3, 2, 4, 1},
+    {0x06, 0xc6, 0xa6, 0xb6, 0x26, 0x06, 0x46, 0x66, 0x86, 3, 0, 3, 1, 0},
+    {0x16, 0xc6, 0xa6, 0xb6, 0x36, 0x16, 0x56, 0x76, 0x96, 3, 1, 3, 1, 0},
+    {0x08, 0xc8, 0xa8, 0xb8, 0x28, 0x08, 0x48, 0x68, 0x88, 4, 0, 4, 2, 0},
+    {0x18, 0xc8, 0xa8, 0xb8, 0x38, 0x18, 0x58, 0x78, 0x98, 4, 1, 4, 2, 0},
+    {0x0a, 0xca, 0xaa, 0xba, 0x2a, 0x0a, 0x4a, 0x6a, 0x8a, 5, 0, 5, 4, 0},
+    {0x1a, 0xca, 0xaa, 0xba, 0x3a, 0x1a, 0x5a, 0x7a, 0x9a, 5, 1, 5, 4, 0},
+    {0x0c, 0xcc, 0xac, 0xbc, 0x2c, 0x0c, 0x4c, 0x6c, 0x8c, 6, 0, 6, 0, 0},
+    {0x1c, 0xcc, 0xac, 0xbc, 0x3c, 0x1c, 0x5c, 0x7c, 0x9c, 6, 1, 6, 0, 0},
+    {0x0e, 0xce, 0xae, 0xbe, 0x2e, 0x0e, 0x4e, 0x6e, 0x8e, 7, 0, 7, 0, 0},
+    {0x1e, 0xce, 0xae, 0xbe, 0x3e, 0x1e, 0x5e, 0x7e, 0x9e, 7, 1, 8, 0, 0},
+    {0xd0, 0xe8, 0xe4, 0xe6, 0xd4, 0xd0, 0xd8, 0xdc, 0xe0, 8, 0, 9, 0, 0},
+    {0xd2, 0xe8, 0xe4, 0xe6, 0xd6, 0xd2, 0xda, 0xde, 0xe2, 8, 1, 10, 0, 0},
+    {0x01, 0xc1, 0xa1, 0xb1, 0x21, 0x01, 0x41, 0x61, 0x81, 9, 0, 11, 8, 1},
+    {0x11, 0xc1, 0xa1, 0xb1, 0x31, 0x11, 0x51, 0x71, 0x91, 9, 1, 11, 8, 1},
+    {0x07, 0xc7, 0xa1, 0xb1, 0x27, 0x07, 0x47, 0x67, 0x87, 9, 2, 11, 8, 1},
+    {0x17, 0xc7, 0xa1, 0xb1, 0x37, 0x17, 0x57, 0x77, 0x97, 9, 3, 11, 8, 1},
+    {0x03, 0xc3, 0xa3, 0xb3, 0x23, 0x03, 0x43, 0x63, 0x83, 10, 0, 12, 16, 1},
+    {0x13, 0xc3, 0xa3, 0xb3, 0x33, 0x13, 0x53, 0x73, 0x93, 10, 1, 12, 16, 1},
+    {0x09, 0xc9, 0xa3, 0xb3, 0x29, 0x09, 0x49, 0x69, 0x89, 10, 2, 12, 16, 1},
+    {0x19, 0xc9, 0xa3, 0xb3, 0x39, 0x19, 0x59, 0x79, 0x99, 10, 3, 12, 16, 1},
+    {0x05, 0xc5, 0xa5, 0xb5, 0x25, 0x05, 0x45, 0x65, 0x85, 11, 0, 13, 32, 1},
+    {0x15, 0xc5, 0xa5, 0xb5, 0x35, 0x15, 0x55, 0x75, 0x95, 11, 1, 13, 32, 1},
+    {0x0b, 0xcb, 0xa5, 0xb5, 0x2b, 0x0b, 0x4b, 0x6b, 0x8b, 11, 2, 13, 32, 1},
+    {0x1b, 0xcb, 0xa5, 0xb5, 0x3b, 0x1b, 0x5b, 0x7b, 0x9b, 11, 3, 13, 32, 1},
+    {0x07, 0xc7, 0xa7, 0xb7, 0x27, 0x07, 0x47, 0x67, 0x87, 12, 0, 14, 8, 0},
+    {0x17, 0xc7, 0xa7, 0xb7, 0x37, 0x17, 0x57, 0x77, 0x97, 12, 1, 14, 8, 0},
+    {0x09, 0xc9, 0xa9, 0xb9, 0x29, 0x09, 0x49, 0x69, 0x89, 13, 0, 15, 16, 0},
+    {0x19, 0xc9, 0xa9, 0xb9, 0x39, 0x19, 0x59, 0x79, 0x99, 13, 1, 15, 16, 0},
+    {0x0b, 0xcb, 0xab, 0xbb, 0x2b, 0x0b, 0x4b, 0x6b, 0x8b, 14, 0, 16, 32, 0},
+    {0x1b, 0xcb, 0xab, 0xbb, 0x3b, 0x1b, 0x5b, 0x7b, 0x9b, 14, 1, 16, 32, 0},
+    {0x0d, 0xcd, 0xad, 0xbd, 0x2d, 0x0d, 0x4d, 0x6d, 0x8d, 15, 0, 17, 0, 0},
+    {0x1d, 0xcd, 0xad, 0xbd, 0x3d, 0x1d, 0x5d, 0x7d, 0x9d, 15, 1, 17, 0, 0},
+    {0x0f, 0xcf, 0xaf, 0xbf, 0x2f, 0x0f, 0x4f, 0x6f, 0x8f, 16, 0, 18, 0, 0},
+    {0x1f, 0xcf, 0xaf, 0xbf, 0x3f, 0x1f, 0x5f, 0x7f, 0x9f, 16, 1, 18, 0, 0},
+    {0xd1, 0xe9, 0xe5, 0xe7, 0xd5, 0xd1, 0xd9, 0xdd, 0xe1, 17, 0, 19, 0, 0},
+    {0xd3, 0xe9, 0xe5, 0xe7, 0xd7, 0xd3, 0xdb, 0xdf, 0xe3, 17, 1, 19, 0, 0}
 };
 
 static const uint8_t regmap[512] = {
@@ -149,17 +137,160 @@ static inline int doshifter(int x, int shift)
     return x >> (12 - shift);
 }
 #else
-#   define doshifter(x, shift) (shift > 12 ? (x << (shift - 12)) : (x >> (12 - shift)))
+#   define doshifter(x, shift) ((shift) > 12 ? ((x) << ((shift) - 12)) : ((x) >> (12 - (shift))))
 #endif
+
+/* Register-derived pitch arithmetic, using the reference's integer rounding. */
+static int CQM_PhaseIncrement(int fnum, int block, int multi, int vibrato)
+{
+    static const int shift1[16] = {0,1,2,2,3,3,3,4,4,4,4,4,4,4,5,5};
+    static const int shift2[16] = {0,0,0,1,0,1,2,-1,0,1,2,2,3,3,-1,-1};
+    int value, shift, result;
+    if (vibrato < 0)
+    {
+        value = fnum << 8;
+        if (block == 0)
+            value &= ~256;
+        shift = block + 2;
+    }
+    else
+    {
+        value = (fnum & 0x380) << 1;
+        shift = block + vibrato;
+    }
+    result = doshifter(value, shift + shift1[multi]);
+    if (shift2[multi])
+    {
+        int second = shift2[multi];
+        if (second < 0)
+            result -= doshifter(value, shift - second);
+        else
+            result += doshifter(value, shift + second);
+    }
+    return result;
+}
+
+/* The write FIFO is applied after generation. Rebuild on the next sample,
+ * without changing when any register write becomes visible to synthesis. */
+static void CQM_UpdateCache(cqm_t *chip)
+{
+    static const uint8_t ksl_shift[4] = { 0, 1, 2, 0 };
+    static const uint8_t ksl_table[16][8] = {
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 8, 16, 24, 32},
+        {0, 0, 0, 4, 12, 20, 28, 36},
+        {0, 0, 0, 8, 16, 24, 32, 40},
+        {0, 0, 2, 10, 18, 26, 50, 58},
+        {0, 0, 4, 12, 20, 28, 36, 44},
+        {0, 0, 6, 14, 22, 30, 38, 46},
+        {0, 0, 8, 16, 24, 32, 40, 48},
+        {0, 1, 9, 17, 25, 33, 41, 49},
+        {0, 2, 10, 18, 26, 34, 42, 50},
+        {0, 3, 11, 19, 27, 35, 43, 51},
+        {0, 4, 12, 20, 28, 36, 44, 52},
+        {0, 5, 13, 21, 29, 37, 45, 53},
+        {0, 6, 14, 22, 30, 38, 46, 54},
+        {0, 7, 15, 23, 31, 39, 47, 55}
+    };
+    int idx;
+    const int isrhy = (chip->rhy & 0x20) != 0;
+    for (idx = 0; idx < 48; idx++)
+    {
+        const uint8_t *a = regaccess[idx];
+        cqm_slot_cache *c = &chip->cache[idx];
+        int ch = a[9], op = a[10], is4op = (chip->mode & a[12]) != 0;
+        int fnum_hi = chip->regs[a[3]];
+        int fnum = chip->regs[a[2]] | ((fnum_hi & 3) << 8);
+        int block = (fnum_hi >> 2) & 7;
+        int ksltl = chip->regs[a[6]], fb_con = chip->regs[a[1]];
+        int fb = (fb_con >> 1) & 7;
+        int ad = chip->regs[a[7]], sr = chip->regs[a[8]], state;
+        int con_prev = op >= 2 ? (chip->regs[regaccess[idx - (op - 1)][1]] & 1) : 0;
+        int multi;
+
+        c->wf = chip->regs[a[0]] & 7;
+        c->pmulti = chip->regs[a[4]];
+        c->attenuation = (ksltl & 63) << 10;
+        if (ksltl & 0xc0)
+            c->attenuation += (ksl_table[fnum >> 6][block] << 10) >> ksl_shift[ksltl >> 6];
+
+        /* The rhythm snare's multiplier comes from the preceding slot. */
+        multi = (isrhy && ch == 7 && op == 1) ?
+            (chip->regs[regaccess[idx - 1][4]] & 15) : (c->pmulti & 15);
+        c->phase_inc = CQM_PhaseIncrement(fnum, block, multi, -1);
+        for (state = 0; state < 3; state++)
+            c->vib_inc[state] = CQM_PhaseIncrement(fnum, block, multi, state);
+
+        c->sl = sr >> 4;
+        if (c->sl == 15)
+            c->sl = 28;
+        c->sustain_env = ((31 - c->sl) << 12) | 0xfff;
+        c->egt = (c->pmulti >> 5) & 1;
+        c->attack_max = (ad >> 4) == 15;
+        for (state = 0; state < 4; state++)
+        {
+            int rate = state == eg_state_attack ? (ad >> 4) :
+                state == eg_state_decay ? (ad & 15) :
+                state == eg_state_release ? (sr & 15) : 0;
+            int sum = (rate << 2) + ((c->pmulti & 0x10) ?
+                (((fnum >> 9) & 1) + (block << 1)) : (block >> 1));
+            if (sum & 64)
+                sum = 63;
+            if (!rate)
+                sum = 0;
+            c->rate_sum[state] = sum;
+            c->rate_inc[state] = ((sum & 3) << 13) | (rate ? (1 << 15) : 0);
+            c->rate_shift[state] = (sum & 32) ? ((sum >> 2) & 7) : 0;
+        }
+
+        c->con = fb_con & 1;
+        c->pan = (fb_con >> 4) & 3;
+        c->modshift = op == 0 ? fb + 6 : 15;
+        c->no_mod = (op == 0 && fb == 0) || (isrhy && (ch == 7 || ch == 8)) ||
+            (c->con && (op == 1 || (op == 3 && con_prev))) ||
+            (op == 2 && c->con && !con_prev);
+        c->is4op2 = a[13] && is4op && op == 1;
+        c->waveshift = 7 + (isrhy && ch >= 6 && ch < 9);
+        switch (op)
+        {
+        case 0:
+            c->dooutput = (isrhy && (ch == 7 || ch == 8)) ||
+                (c->con && (a[13] || ((ch >= 6 && ch < 9) ?
+                    !(isrhy && ch == 6) : !is4op)));
+            break;
+        case 1:
+            c->dooutput = (ch >= 6 && ch < 9) || !is4op || (a[13] && !c->con);
+            break;
+        case 2:
+            c->dooutput = is4op && c->con && con_prev;
+            break;
+        default:
+            c->dooutput = is4op;
+            break;
+        }
+    }
+    chip->cache_dirty = 0;
+}
+
+/* Exact envelope scheduling masks, indexed by the low six counter bits. */
+static const uint8_t cqm_eg_steps[64] = {
+    0xff,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,0xf0,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,
+    0xf8,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,0xf0,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,
+    0xfc,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,0xf0,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,
+    0xf8,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,0xf0,0x80,0xc0,0x80,0xe0,0x80,0xc0,0x80,
+};
 
 void CQM_Generate(cqm_t* chip, int16_t* sample)
 {
     int idx;
-    int multi_l = 0;
     int con = 0;
-    int con_prev = 0;
     int isrhy = (chip->rhy & 0x20) != 0;
     int accum[2] = { 0, 0 };
+    const unsigned eg_steps = chip->oddeven ? cqm_eg_steps[chip->counter & 63] : 0;
+
+    if (chip->cache_dirty)
+        CQM_UpdateCache(chip);
 
     chip->okeyl = chip->keyl;
     chip->keyl = (chip->key[0] << 0);
@@ -200,70 +331,16 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
     for (idx = 0; idx < 48; idx++)
     {
         int wave, key, kon;
-        int pmulti, fnum_lo, fnum_hi, fnum, block, multi;
-        int fb_con, phase, modsub, modadd, fb, modshift, fnum_ps;
-        int shift_l;
+        int pmulti, phase, modsub, modadd;
 
-        int ch = 0;
-        int op = 0;
-        int is4op = 0;
-
-        static const int multi_shift_add1[] = {
-            0, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5
-        };
-
-        static const int multi_shift_add2[] = {
-            0, 0, 0, 1, 0, 1, 2, -1, 0, 1, 2, 2, 3, 3, -1, -1
-        };
 
         const uint8_t* access = regaccess[idx];
         cqmslot_t* slot = &chip->slotz[idx];
+        const cqm_slot_cache *cache = &chip->cache[idx];
 
-        int32_t *modptr;
-
-        int keybit = 0;
-
-        {
-            int idx2 = idx;
-            if (idx2 >= 24)
-            {
-                idx2 -= 24;
-                ch += 9;
-            }
-
-            if (idx2 < 12)
-            {
-                ch += idx2 >> 2;
-                op = idx2 & 3;
-
-                if (ch < 9)
-                    is4op = (chip->mode >> ch) & 1;
-                else
-                    is4op = (chip->mode >> (ch - 6)) & 1;
-            }
-            else
-            {
-                ch += (idx2 >> 1) - 3;
-                op = idx2 & 1;
-
-                if (ch >= 3 && ch < 6)
-                    is4op = (chip->mode >> (ch - 3)) & 1;
-                else if (ch >= 12 && ch < 15)
-                    is4op = (chip->mode >> (ch - 9)) & 1;
-            }
-        }
-
-        if (op == 0)
-            modptr = chip->slotz[idx + 1].mod;
-        else
-            modptr = chip->slotz[idx].mod;
-
-        if (ch < 7)
-            keybit = ch;
-        else if (ch < 9)
-            keybit = ch * 2 + op - 7;
-        else
-            keybit = ch + 2;
+        const int op = access[10];
+        const int keybit = access[11];
+        int32_t *modptr = chip->slotz[idx + (op == 0)].mod;
 
         key = (chip->keyl >> keybit) & 1;
         kon = key && !(chip->okeyl & (1 << keybit));
@@ -282,7 +359,7 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
             int phase;
             int16_t mulb, mula;
 
-            wf = chip->regs[access[0]] & 7;
+            wf = cache->wf;
             phase = slot->phase >> 3;
             phase_in = phase;
 
@@ -426,20 +503,12 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
             wave = (mula * mulb) >> 12;
         }
 
-        pmulti = chip->regs[access[4]];
-
-        fnum_lo = chip->regs[access[2]];
-        fnum_hi = chip->regs[access[3]];
-
-        fnum = fnum_lo | ((fnum_hi & 3) << 8);
-        block = (fnum_hi >> 2) & 7;
+        pmulti = cache->pmulti;
 
         {
             int gain, shift;
             int env = slot->env & 0x1ffff;
-            int ksltl = chip->regs[access[6]];
-
-            env -= (ksltl & 63) << 10;
+            env -= cache->attenuation;
 
             /* tremolo */
             if (pmulti & 0x80)
@@ -451,31 +520,6 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
                     env -= trem << 9;
                 else
                     env -= (trem >> 1) << 8;
-            }
-
-            if (ksltl & 0xc0)
-            {
-                static const uint8_t ksl_shift[4] = { 0, 1, 2, 0 };
-                static const uint8_t ksl_table[16][8] = {
-                    {0, 0, 0, 0, 0, 0, 0, 0},
-                    {0, 0, 0, 0, 0, 0, 0, 0},
-                    {0, 0, 0, 0, 8, 16, 24, 32},
-                    {0, 0, 0, 4, 12, 20, 28, 36},
-                    {0, 0, 0, 8, 16, 24, 32, 40},
-                    {0, 0, 2, 10, 18, 26, 50, 58},
-                    {0, 0, 4, 12, 20, 28, 36, 44},
-                    {0, 0, 6, 14, 22, 30, 38, 46},
-                    {0, 0, 8, 16, 24, 32, 40, 48},
-                    {0, 1, 9, 17, 25, 33, 41, 49},
-                    {0, 2, 10, 18, 26, 34, 42, 50},
-                    {0, 3, 11, 19, 27, 35, 43, 51},
-                    {0, 4, 12, 20, 28, 36, 44, 52},
-                    {0, 5, 13, 21, 29, 37, 45, 53},
-                    {0, 6, 14, 22, 30, 38, 46, 54},
-                    {0, 7, 15, 23, 31, 39, 47, 55}
-                };
-                int kslv = ksl_table[fnum >> 6][block];
-                env -= (kslv << 10) >> ksl_shift[ksltl >> 6];
             }
 
             if (env < 0)
@@ -494,44 +538,16 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
             slot->mod[0] = slot->mod[1] = 0;
         }
 
-        multi = (isrhy && ch == 7 && op == 1) ? multi_l : pmulti & 15;
-
-        multi_l = pmulti & 15;
-
-        if (op == 2)
-        {
-            con_prev = con;
-        }
-
-        fb_con = chip->regs[access[1]];
-        con = fb_con & 1;
+        con = cache->con;
 
         phase = slot->phase;
 
         modsub = modptr[chip->oddeven ^ 1];
         modadd = modptr[chip->oddeven];
 
-        fb = (fb_con >> 1) & 7;
-        if ((op == 0 && fb == 0)
-            || (isrhy && (ch == 7 || ch == 8))
-            || (con && (op == 1 || (op == 3 && con_prev)))
-            || (op == 2 && con && !con_prev)
-            ) /* no modulation */
-        {
-            modsub = 0;
-            modadd = 0;
-        }
-
-        /*modshift = 0; Value is never read */
-        if (op == 0)
-        {
-            modshift = fb + 6;
-        }
-        else
-        {
-            modshift = 15;
-        }
-
+        if (cache->no_mod)
+            modsub = modadd = 0;
+        const int modshift = cache->modshift;
         modsub = doshifter(modsub, modshift);
         modadd = doshifter(modadd, modshift);
         if (op == 0)
@@ -545,86 +561,14 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
             phase += modadd;
         }
 
-        /* fnum */
-        fnum_ps = fnum << 8;
-        if (block == 0)
-            fnum_ps &= ~256; /* mask fnum0 */
-
-        /* // Moved to a begin of this block at above
-        static const int multi_shift_add1[] = {
-            0, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5
-        };
-
-        static const int multi_shift_add2[] = {
-            0, 0, 0, 1, 0, 1, 2, -1, 0, 1, 2, 2, 3, 3, -1, -1
-        };
-        */
-
-        shift_l = block + 2 + multi_shift_add1[multi];
-
-        phase += doshifter(fnum_ps, shift_l);
-
-        if (multi_shift_add2[multi] != 0)
-        {
-            int mshift = multi_shift_add2[multi];
-            int neg = 0;
-            int shift_h;
-
-            if (mshift < 0)
-            {
-                mshift = -mshift;
-                neg = 1;
-            }
-
-            shift_h = block + 2 + mshift;
-
-            if (neg)
-                phase -= doshifter(fnum_ps, shift_h);
-            else
-                phase += doshifter(fnum_ps, shift_h);
-        }
-
-        /* vibrato */
+        phase += cache->phase_inc;
         if (pmulti & 0x40)
         {
-            int shift_l;
-            int vibneg;
-            int fnum_h = (fnum & 0x380) << 1;
-
-            int shift_add = 0;
-            if ((chip->counter & 0x600) == 0x400)
-                shift_add++;
-            if (chip->rhy & 0x40)
-                shift_add++;
-
-            shift_l = block + shift_add + multi_shift_add1[multi];
-            vibneg = (chip->counter >> 11) & 1;
-
-            if (vibneg)
-                phase -= doshifter(fnum_h, shift_l);
+            int add = ((chip->counter & 0x600) == 0x400) + ((chip->rhy & 0x40) != 0);
+            if ((chip->counter >> 11) & 1)
+                phase -= cache->vib_inc[add];
             else
-                phase += doshifter(fnum_h, shift_l);
-
-            if (multi_shift_add2[multi] != 0)
-            {
-                int mshift = multi_shift_add2[multi];
-                int neg = 0;
-                int shift_h;
-
-                if (mshift < 0)
-                {
-                    mshift = -mshift;
-                    neg = 1;
-                }
-
-                shift_h = block + shift_add + mshift;
-
-                if (neg ^ vibneg)
-                    phase -= doshifter(fnum_h, shift_h);
-                else
-                    phase += doshifter(fnum_h, shift_h);
-            }
-
+                phase += cache->vib_inc[add];
         }
 
         if (kon)
@@ -637,163 +581,118 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
         }
 
         {
-            int rate, ratesum, ratemax, ratezero, dostep, inc, of, slsub, slreach, nextstate;
-            int ad = chip->regs[access[7]];
-            int sr = chip->regs[access[8]];
-            int egt = (pmulti >> 5) & 1;
-
+            int ratesum, ratemax, dostep, inc, of, slsub, slreach, nextstate;
             int state = (slot->env >> 17) & 3;
             int env = slot->env & 0x1ffff;
-
-            int sl = (sr >> 4);
-
-            if (sl == 15)
-                sl = 28;
-
-            rate = 0;
-            switch (state)
+            const int sl = cache->sl;
+            const int egt = cache->egt;
+            // Release at zero and sustain have exact fixed envelope levels.
+            // Preserve key-edge state transitions, without recalculating a
+            // zero increment or a floor clamp for every native sample.
+            if ((state == eg_state_release && env == 0) || state == eg_state_sustain)
             {
-                case eg_state_attack:
-                    rate = (ad >> 4) & 15;
-                    break;
-                case eg_state_decay:
-                    rate = ad & 15;
-                    break;
-                case eg_state_release:
-                    rate = sr & 15;
-                    break;
-            }
-
-            ratesum = rate << 2;
-
-            if (pmulti & 0x10) /* ksr */
-            {
-                ratesum += (fnum >> 9) & 1;
-                ratesum += block << 1;
+                nextstate = kon ? eg_state_attack :
+                    (state == eg_state_sustain && key ? eg_state_sustain : eg_state_release);
+                slot->env = env | (nextstate << 17);
             }
             else
-                ratesum += block >> 1;
-
-            if (ratesum & 64)
-                ratesum = 63;
-
-            ratemax = rate == 15;
-            ratezero = rate == 0;
-
-            if (ratezero)
-                ratesum = 0;
-
-            /*dostep = 0; Value is never read */
-            if (ratesum & 32)
-                dostep = 1;
-            else
             {
-                dostep = chip->oddeven && ((chip->counter & 1) == 0 || (ratesum & 28) == 28)
-                    && ((chip->counter & 2) == 0 || (ratesum & 24) == 24)
-                    && ((chip->counter & 4) == 0 || ((ratesum & 16) != 0 && (ratesum & 12) != 0))
-                    && ((chip->counter & 8) == 0 || (ratesum & 16) != 0)
-                    && ((chip->counter & 16) == 0 || (ratesum & 16) != 0 || (ratesum & 12) == 12)
-                    && ((chip->counter & 32) == 0 || (ratesum & 24) != 0);
-            }
+                ratesum = cache->rate_sum[state];
+                ratemax = cache->attack_max;
 
-            inc = 0;
-            if (dostep)
-            {
-                int shift;
+                dostep = (ratesum & 32) || (eg_steps & (1u << (ratesum >> 2)));
 
-                inc |= (ratesum & 3) << 13;
-                if (!ratezero)
-                    inc |= 1 << 15;
-
-                shift = 0;
-                if (ratesum & 32)
-                    shift = (ratesum >> 2) & 7;
-
-                if (state == eg_state_attack)
+                inc = 0;
+                if (dostep)
                 {
-                    if ((env & 0x1c000) == 0x1c000)
-                        shift++;
-                    else
-                        shift += 4;
-                    if ((env & 0x10000) == 0 || (env & 0xe000) == 0xc000)
-                        shift += 2;
+                    int shift;
+
+                    inc = cache->rate_inc[state];
+                    shift = cache->rate_shift[state];
+
+                    if (state == eg_state_attack)
+                    {
+                        if ((env & 0x1c000) == 0x1c000)
+                            shift++;
+                        else
+                            shift += 4;
+                        if ((env & 0x10000) == 0 || (env & 0xe000) == 0xc000)
+                            shift += 2;
+                    }
+
+                    inc = doshifter(inc, shift);
                 }
 
-                inc = doshifter(inc, shift);
+                /* of = 0; Value is never read*/
+                if (state == eg_state_attack)
+                {
+                    env += inc;
+                    of = (env >> 17) & 1;
+                }
+                else
+                {
+                    env -= inc;
+                    of = (env >> 17) & 1;
+                    of = !of;
+                }
+                env &= 0x1ffff;
+
+                slsub = sl << 12;
+
+
+                slreach = !(((env + slsub) >> 17) & 1);
+
+                if (slreach)
+                {
+                    if (state == eg_state_attack && (of || ratemax))
+                        env = 0x1ffff;
+
+                    if (state == eg_state_decay)
+                        env = cache->sustain_env;
+
+                    if (state == eg_state_release && !of)
+                        env = 0;
+
+                }
+                else
+                {
+                    if (state == eg_state_attack && (of || ratemax))
+                        env = 0x1ffff;
+
+                    if (state == eg_state_decay && !of)
+                        env = cache->sustain_env;
+
+                    if (state == eg_state_release && !of)
+                        env = 0;
+
+                }
+
+                nextstate = 0;
+                if (kon)
+                    nextstate = eg_state_attack;
+                else
+                {
+                    if (state == eg_state_decay && egt && !of)
+                        nextstate |= 1;
+
+                    if ((state & 1) != 0 && ((state & 2) == 0 || !of) && key)
+                        nextstate |= 1;
+
+                    if (state == eg_state_attack && key)
+                        nextstate |= 2;
+
+                    if (slreach && egt && state == eg_state_decay)
+                        nextstate |= 1;
+
+                    if (!slreach && key && (state & 2) != 0 && of)
+                        nextstate |= 2;
+                }
+
+                slot->env = env | (nextstate << 17);
             }
-
-            /* of = 0; Value is never read*/
-            if (state == eg_state_attack)
-            {
-                env += inc;
-                of = (env >> 17) & 1;
-            }
-            else
-            {
-                env -= inc;
-                of = (env >> 17) & 1;
-                of = !of;
-            }
-            env &= 0x1ffff;
-
-            slsub = sl << 12;
-
-
-            slreach = !(((env + slsub) >> 17) & 1);
-
-            if (slreach)
-            {
-                if (state == eg_state_attack && (of || ratemax))
-                    env = 0x1ffff;
-
-                if (state == eg_state_decay)
-                    env = ((31 - sl) << 12) | 0xfff;
-
-                if (state == eg_state_release && !of)
-                    env = 0;
-
-            }
-            else
-            {
-                if (state == eg_state_attack && (of || ratemax))
-                    env = 0x1ffff;
-
-                if (state == eg_state_decay && !of)
-                    env = ((31 - sl) << 12) | 0xfff;
-
-                if (state == eg_state_release && !of)
-                    env = 0;
-
-            }
-
-            nextstate = 0;
-            if (kon)
-                nextstate = eg_state_attack;
-            else
-            {
-                if (state == eg_state_decay && egt && !of)
-                    nextstate |= 1;
-
-                if ((state & 1) != 0 && ((state & 2) == 0 || !of) && key)
-                    nextstate |= 1;
-
-                if (state == eg_state_attack && key)
-                    nextstate |= 2;
-
-                if (slreach && egt && state == eg_state_decay)
-                    nextstate |= 1;
-
-                if (!slreach && key && (state & 2) != 0 && of)
-                    nextstate |= 2;
-            }
-
-            slot->env = env | (nextstate << 17);
         }
 
         {
-            int doout;
-            /* w1338 && (!(is4op&& op == 1) || con); // is4op && op==1 && con ->mute */
-            int is4opch = (ch % 9) < 3;
 
             if (chip->dooutput && !(chip->is4op2 && !con))
             {
@@ -805,38 +704,12 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
                     accum[1] += sumwave;
             }
 
-            chip->waveshift = 7;
-            if (isrhy && ch >= 6 && ch < 9)
-                chip->waveshift++;
+            chip->waveshift = cache->waveshift;
             chip->wave_prev = wave;
             chip->wavesample = wave >> 3;
-            chip->wavepan = (fb_con >> 4) & 3;
-            chip->is4op2 = is4opch && is4op && op == 1;
-
-            doout = 0;
-
-            switch (op)
-            {
-            case 0:
-                doout = (isrhy && (ch == 7 || ch == 8))
-                    || (con && (
-                        is4opch ||
-                        ((ch >= 6 && ch < 9) ? !(isrhy && ch == 6)
-                            : !is4op)
-                        ));
-                break;
-            case 1:
-                doout = (ch >= 6 && ch < 9) || !is4op || (is4opch && !con);
-                break;
-            case 2:
-                doout = is4op && con && con_prev;
-                break;
-            case 3:
-                doout = is4op;
-                break;
-            }
-
-            chip->dooutput = doout;
+            chip->wavepan = cache->pan;
+            chip->is4op2 = cache->is4op2;
+            chip->dooutput = cache->dooutput;
         }
 
         {
@@ -880,7 +753,7 @@ void CQM_Generate(cqm_t* chip, int16_t* sample)
 
     sample[0] = (int16_t)accum[0];
     sample[1] = (int16_t)accum[1];
-    
+
     {
         cqm_writebuf* writebuf;
         while ((writebuf = &chip->writebuf[chip->writebuf_cur]), writebuf->time <= chip->writebuf_samplecnt)
@@ -931,12 +804,14 @@ void CQM_Reset(cqm_t* chip, uint32_t samplerate, uint32_t genrate)
 
 
     chip->rateratio = (samplerate << RSM_FRAC) / genrate;
+    chip->cache_dirty = 1;
 }
 
 void CQM_WriteReg(cqm_t* chip, uint16_t reg, uint8_t data)
 {
     int regh = (reg >> 8) & 1;
     int index;
+    chip->cache_dirty = 1;
     reg &= 0xff;
 
     if (regh && reg == 5)

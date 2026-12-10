@@ -32,6 +32,12 @@ its buffered register writes. The adapter queues ordinary writes at the current
 native sample, separating opposite key edges by one sample without delaying
 every controller write. Switching cores restores register setup immediately
 on the reset chip. Existing IDs 0..2 retain their meanings.
+CQM additionally caches register-derived pitch, attenuation, routing and
+envelope parameters. Fixed envelope levels retain their exact key transitions
+without recalculating zero steps. All 48 slot states and original noise/
+pipeline sequencing are preserved. The cache is per context and does not
+allocate during rendering or require newer compiler/CPU features.
+
 No export or bank-sharing change is needed; clients select CQM using ID 3.
 Use the matching plugin from its opl3-cqm branch. Its saved chunks retain
 actual core IDs, while normalized host automation changes to four steps.
