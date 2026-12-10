@@ -206,9 +206,10 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated"
-				PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG"
-				ExceptionHandling="1"
-				RuntimeLibrary="0"
+				PreprocessorDefinitions="WIN32;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG;ESFM_SYSTEM_MSVCRT"
+				ExceptionHandling="0"
+				RuntimeLibrary="2"
+				BufferSecurityCheck="false"
 				FloatingPointModel="0"
 				ForceConformanceInForLoopScope="true"
 				UsePrecompiledHeader="0"
@@ -227,6 +228,8 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
+				AdditionalDependencies="msvcrt.lib"
+				AdditionalLibraryDirectories="$(ProjectDir)x86"
 				OutputFile="$(OutDir)\esfm4v.dll"
 				LinkIncremental="1"
 				GenerateManifest="false"
@@ -290,9 +293,10 @@
 				Name="VCCLCompilerTool"
 				Optimization="2"
 				AdditionalIncludeDirectories="$(ProjectDir)vs2005\compat;$(ProjectDir)esfm;$(ProjectDir)vs2005\generated"
-				PreprocessorDefinitions="WIN64;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG"
-				ExceptionHandling="1"
-				RuntimeLibrary="0"
+				PreprocessorDefinitions="WIN64;_WINDOWS;_USRDLL;ESFM4V_BUILD;_CRT_SECURE_NO_DEPRECATE;NDEBUG;ESFM_SYSTEM_MSVCRT"
+				ExceptionHandling="0"
+				RuntimeLibrary="2"
+				BufferSecurityCheck="false"
 				FloatingPointModel="0"
 				ForceConformanceInForLoopScope="true"
 				UsePrecompiledHeader="0"
@@ -311,6 +315,8 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
+				AdditionalDependencies="msvcrt.lib"
+				AdditionalLibraryDirectories="$(ProjectDir)x64"
 				OutputFile="$(OutDir)\esfm4v.dll"
 				LinkIncremental="1"
 				GenerateManifest="false"
@@ -374,6 +380,10 @@
 			</File>
 			<File
 				RelativePath=".\esfm\natv.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\vs2005\msvcrt_compat.cpp"
 				>
 			</File>
 		</Filter>

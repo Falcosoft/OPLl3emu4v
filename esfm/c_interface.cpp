@@ -1,12 +1,21 @@
 #include "esfm4v.h"
 #include "ESFMSynth.h"
 #include <new>
+#include <cstdlib>
 #include <cstring>
 
 extern "C" {
 uint32_t ESFM4V_CALL esfm_get_version() { return 0x00010005; }
-esfm_context ESFM4V_CALL esfm_create_context() { return new(std::nothrow) ESFMSynth; }
-void ESFM4V_CALL esfm_free_context(esfm_context c) { delete static_cast<ESFMSynth *>(c); }
+esfm_context ESFM4V_CALL esfm_create_context() {
+    // Keep allocation in the C runtime; older system CRTs have no nothrow new.
+    void *memory = std::malloc(sizeof(ESFMSynth));
+    return memory ? new(memory) ESFMSynth : 0;
+}
+void ESFM4V_CALL esfm_free_context(esfm_context c) {
+    if (!c) return;
+    static_cast<ESFMSynth *>(c)->~ESFMSynth();
+    std::free(c);
+}
 void ESFM4V_CALL esfm_init(esfm_context c, int rate) { if (c) static_cast<ESFMSynth *>(c)->Init(rate); }
 void ESFM4V_CALL esfm_write_midi(esfm_context c, uint32_t msg) { if (c) static_cast<ESFMSynth *>(c)->MidiMessage(msg); }
 void ESFM4V_CALL esfm_render(esfm_context c, int16_t *output, int frames) {

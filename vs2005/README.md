@@ -16,7 +16,15 @@ The DLLs appear in `vs2005\Win32\Release` and `vs2005\x64\Release` respectively.
 Copy the one matching your ESFMVsti.dll beside the plugin. The exported cdecl
 API is the same as the CMake build (1.0.5). Use the matching updated ESFM plugin
 for drum-aware transpose and channel displays.
-Both release and debug builds link the CRT statically (/MT and /MTd).
+Release DLLs use the system `msvcrt.dll`, through the architecture-specific
+`x86/msvcrt.lib` or `x64/msvcrt.lib` copied unchanged from the `opl3-cqm`
+branch (commit `c9720c6b08bb20ed920607e594b6cf9e34eb5211`). `/MD` alone
+would select the VS 2005 runtime; the supplied libraries and their search
+directories select the system runtime instead. No VC8 redistributable is
+required by these Release DLLs.
+Debug DLLs retain the static debug CRT (/MTd). The bank generator retains its
+static CRT in both configurations; it is only a build tool. Modern CMake
+builds keep their existing runtime selection.
 
 ## Compatibility choices
 
@@ -30,6 +38,15 @@ Both release and debug builds link the CRT statically (/MT and /MTd).
   their standard platform headers.
 * The envelope timer's 64-bit constant uses an explicit `uint64_t` cast.
   No synthesis behavior, chip layout, native rate or modulation timing changes.
+* Context allocation uses `malloc`, placement construction, explicit destruction
+  and `free`, preserving a null result on allocation failure without depending
+  on the C++ runtime's `std::nothrow` allocation overload.
+* The Release DLL configurations disable C++ exception handling and buffer
+  security checks, avoiding VC8-specific runtime helpers. The synth has no
+  throwing allocation or C++ exception handling. `msvcrt_compat.cpp` supplies
+  the two VC8 x86 floating-to-integer helper names by forwarding to the system
+  CRT's `_ftol`, preserving its x87 input and EDX:EAX result convention.
+  The helper is active only for the VS 2005 system-CRT x86 configuration.
 * The solution maps the `esfm_bankgen` project to **Win32** for every DLL
   configuration. This lets the tool run on a 32-bit build host as well.
   The DLL's bank custom-build rule depends on both bank files and the tool;
