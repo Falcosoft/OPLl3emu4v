@@ -105,6 +105,9 @@ void OPLSynth::SapiSetupRhythm() {
         for (int f = 0; f < 4; ++f) Write(reg[f]+slot[op],SapiRhythmOperators[op][f]);
         Write(AD_WAVE+slot[op],SapiRhythmOperators[op][4]>>5);
     }
+    // Match hardware snare release to decay (8): short MIDI gates must not
+    // switch the still-loud hit into the original slower release (5).
+    Write(AD_SR+0x14,0xb8);
     Write(AD_FEEDBACK+6,((SapiRhythmOperators[3][4]^1)&15)|0x30);
     Write(AD_FEEDBACK+7,0x30); Write(AD_FEEDBACK+8,0x30);
     // Driver rhythm seeds 31/24 are internal notes (MIDI minus 12).
@@ -140,7 +143,7 @@ void OPLSynth::SapiVolume(BYTE channel) {
             int velocity = m_Voice[v].bVelocity;
             if (sv.packed[9] & (op ? 2 : 4)) velocity = 127;
             // Keep the original velocity curve with CC7/CC11 at full level.
-            // Volume/expression must not alter this modulation-depth value.
+            // The experiment restores 100% of the old CC7/CC11 effect on modulators.
             int amplitude = (velocity>>1)+63;
             int orig = sv.patch.op[op].bAt40;
             BYTE velocityLevel = (BYTE)(63-((63-(orig&63))*amplitude+1)/127);
@@ -148,6 +151,13 @@ void OPLSynth::SapiVolume(BYTE channel) {
             // only CC7/CC11/master are added, and only on audible outputs.
             BYTE mode = (BYTE)((sv.patch.bAtC0[0]&1)*2+4);
             int attenuation = CalcVolume(velocityLevel,ch,127,(BYTE)op,mode);
+            if (mode == 4 && op == 0) {
+                // Restore the original CC7/CC11 law on FM modulators.
+                // Master attenuation remains confined to audible outputs.
+                int oldAmplitude = ((velocity>>1)+(m_curVol[ch]>>1))*m_iExpThres[ch]/127;
+                int oldLevel = 63-((63-(orig&63))*oldAmplitude+1)/127;
+                attenuation = oldLevel;
+            }
             Write(AD_LEVEL+gw2OpOffset[v][op],(orig&192)|attenuation);
         }
         Write(AD_FEEDBACK+(v<9?v:v+0x100-9),sv.patch.bAtC0[0]&CalcStereoMask(ch));
@@ -276,6 +286,13 @@ void OPLSynth::SapiNote(BYTE note, BYTE channel, BYTE velocity, bool on) {
         // Non-rhythm GM drums are single 2-op voices with their own fixed pitch.
         const BYTE *p=SapiDrums[note-35];memset(packed,0,sizeof(packed));memcpy(packed,p,10);
         packed[22]=p[11];packed[24]=p[13];packed[25]=p[14];
+        // Prevent short MIDI gates from exposing a slower carrier release.
+        // Cowbell, low bongo, open/low conga, both agogos and mute triangle.
+        switch (note) {
+            case 56: case 61: case 63: case 64: case 67: case 68: case 80:
+                packed[8] = (BYTE)((packed[8]&0xf0)|(packed[7]&0x0f));
+                break;
+        }
         DWORD group=++sapiNextGroup;if(!group)group=++sapiNextGroup;
         SapiStart(note,channel,velocity,packed,0,group);
         // Retain the MIDI key for Note Off while playing the driver's fixed pitch.

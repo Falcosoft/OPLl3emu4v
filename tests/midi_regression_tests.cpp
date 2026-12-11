@@ -37,6 +37,20 @@ static void test_percussion(int engine,int bank,int rate) {
         }
         CHECK(found==1);
     }
+    // A short gate must not switch these drums into a slower release.
+    const int fixedNotes[]={38,56,61,63,64,67,68,80};
+    const int fixedRates[]={8,8,8,7,7,8,8,7};
+    for(int i=0;i<8;++i) {
+        s.BoardReset();midi(s,0x99,fixedNotes[i],127);
+        int offset=0x14; // Shared hardware snare operator.
+        if(fixedNotes[i]!=38) {
+            int voice=-1;
+            for(int v=0;v<18;++v)if(s.m_Voice[v].bOn)voice=v;
+            CHECK(voice>=0);offset=gw2OpOffset[voice][1];
+        }
+        CHECK((s.registerShadow[AD_AD+offset]&15)==fixedRates[i]);
+        CHECK((s.registerShadow[AD_SR+offset]&15)==fixedRates[i]);
+    }
     // Mapped hardware drums and a melodic tom, before and after onset.
     const int drum[]={36,38,45,49,42};
     for(int i=0;i<5;++i) for(int pending=0;pending<2;++pending) {
@@ -136,6 +150,18 @@ static void test_operator_velocity_roles(int engine) {
             CHECK((full->sapiVoice[first].packed[9]&6)==4);
             CHECK(soft->registerShadow[modulator]==full->registerShadow[modulator]);
             CHECK((soft->registerShadow[carrier]&63)>(full->registerShadow[carrier]&63));
+        }
+        // Restored CC7/CC11 modulation-depth law, including held-note updates.
+        for(int expression=127;expression>=64;expression-=63) {
+            midi(*quiet,0xb0,11,expression);
+            for(int v=0;v<18;++v)if(quiet->m_Voice[v].bOn) {
+                const OPLSynth::SapiVoice &sv=quiet->sapiVoice[v];
+                if(sv.patch.bAtC0[0]&1)continue; // Additive outputs retain the legacy table.
+                const int orig=sv.patch.op[0].bAt40&63;
+                const int amplitude=63*expression/127; // Velocity 127, CC7 zero.
+                const int expected=63-((63-orig)*amplitude+1)/127;
+                CHECK((quiet->registerShadow[AD_LEVEL+gw2OpOffset[v][0]]&63)==expected);
+            }
         }
         delete full;delete soft;delete quiet;
     }
